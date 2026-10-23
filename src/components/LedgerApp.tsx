@@ -52,6 +52,7 @@ import { dateInputToIso, formatMoney } from '../lib/format'
 import { isFeatureEnabled } from '../lib/featureFlags'
 import { billToInput, cardToInput, goalToInput, installmentToInput, txToInput } from '../lib/inputMappers'
 import { useHashRoute, type LedgerView } from '../lib/useHashRoute'
+import { useInstallPrompt } from '../lib/useInstallPrompt'
 import { hasSeenTutorial } from '../lib/tutorial'
 import '../App.css'
 import '../styles/mobile.css'
@@ -106,6 +107,7 @@ function reminderStatusLabel(reminder: BillReminder): string {
 function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppProps>) {
   const today = useToday()
   const { view, go } = useHashRoute()
+  const installPrompt = useInstallPrompt()
   const [pinnedMonth, setPinnedMonth] = useState<{ year: number; month: number } | null>(null)
   const year = pinnedMonth?.year ?? today.getFullYear()
   const month = pinnedMonth?.month ?? today.getMonth()
@@ -892,6 +894,17 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
                 <button type="button" className="btn-ghost" onClick={() => go('history')}>Transaction history</button>
                 <button type="button" className="btn-ghost" onClick={() => setCsvImportOpen(true)}>Import CSV</button>
                 <button type="button" className="btn-ghost" onClick={openTour}>Take a tour</button>
+                {installPrompt.canInstall && (
+                  <button type="button" className="btn-primary" onClick={() => void installPrompt.install()}>
+                    Install app
+                  </button>
+                )}
+                {installPrompt.showIosHint && (
+                  <p className="muted">
+                    On iPhone, tap Share, then Add to Home Screen.
+                    <button type="button" className="text-btn" onClick={installPrompt.dismissIosHint}>Dismiss</button>
+                  </p>
+                )}
               </section>
             )}
 
