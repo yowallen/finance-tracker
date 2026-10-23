@@ -9,7 +9,6 @@ export const LEDGER_VIEWS = [
   'more',
   'savings',
   'paluwagan',
-  'analytics',
 ] as const
 
 export type LedgerView = (typeof LEDGER_VIEWS)[number]

@@ -648,44 +648,58 @@ export function CreditCards({
                               const progress = plan.termMonths > 0 ? (summary.billedCount / plan.termMonths) * 100 : 0
                               return (
                                 <li key={plan.id} className="cc-installment">
-                                  <div className="cc-installment-main">
-                                    <strong>{label} · {formatMoney(plan.principal)}</strong>
-                                    <span className="cc-installment-meta">
-                                      {summary.billedCount} of {plan.termMonths} billed
-                                      {' · '}
-                                      {lineLabel}
-                                      {summary.unbilledPrincipal > 0 && ` · ${formatMoney(summary.unbilledPrincipal)} left to bill`}
-                                    </span>
-                                    {summary.nextBillingDate && (
-                                      <span className="cc-installment-meta">
-                                        Next: {formatDate(summary.nextBillingDate.toISOString())}
-                                      </span>
-                                    )}
-                                    <div
-                                      className="cc-installment-progress"
-                                      role="progressbar"
-                                      aria-label={`${label} installments billed`}
-                                      aria-valuemin={0}
-                                      aria-valuemax={plan.termMonths}
-                                      aria-valuenow={summary.billedCount}
-                                    >
-                                      <span style={{ width: `${progress}%` }} />
+                                  <div className="cc-installment-top">
+                                    <div className="cc-installment-main">
+                                      <strong>{label}</strong>
+                                      <span className="cc-installment-principal">{formatMoney(plan.principal)}</span>
                                     </div>
+                                    <button
+                                      type="button"
+                                      className="icon-btn danger"
+                                      onClick={() => void handleDeleteInstallment(plan)}
+                                      aria-label={`Remove ${label} plan`}
+                                      title="Remove plan"
+                                      disabled={saving}
+                                    >
+                                      <Trash2 aria-hidden="true" />
+                                    </button>
                                   </div>
-                                  <span className="cc-installment-amount">
-                                    {formatMoney(summary.monthlyPayment)}
-                                    <span className="cc-installment-meta">/month</span>
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className="icon-btn danger"
-                                    onClick={() => void handleDeleteInstallment(plan)}
-                                    aria-label={`Remove ${label} plan`}
-                                    title="Remove plan"
-                                    disabled={saving}
+                                  <dl className="cc-installment-facts">
+                                    <div>
+                                      <dt>Billed</dt>
+                                      <dd>{summary.billedCount} of {plan.termMonths}</dd>
+                                    </div>
+                                    <div>
+                                      <dt>Monthly</dt>
+                                      <dd>{formatMoney(summary.monthlyPayment)}</dd>
+                                    </div>
+                                    <div>
+                                      <dt>Draws from</dt>
+                                      <dd>{lineLabel}</dd>
+                                    </div>
+                                    {summary.unbilledPrincipal > 0 && (
+                                      <div>
+                                        <dt>Left to bill</dt>
+                                        <dd>{formatMoney(summary.unbilledPrincipal)}</dd>
+                                      </div>
+                                    )}
+                                    {summary.nextBillingDate && (
+                                      <div>
+                                        <dt>Next bill</dt>
+                                        <dd>{formatDate(summary.nextBillingDate.toISOString())}</dd>
+                                      </div>
+                                    )}
+                                  </dl>
+                                  <div
+                                    className="cc-installment-progress"
+                                    role="progressbar"
+                                    aria-label={`${label} installments billed`}
+                                    aria-valuemin={0}
+                                    aria-valuemax={plan.termMonths}
+                                    aria-valuenow={summary.billedCount}
                                   >
-                                    <Trash2 aria-hidden="true" />
-                                  </button>
+                                    <span style={{ width: `${progress}%` }} />
+                                  </div>
                                 </li>
                               )
                             })}

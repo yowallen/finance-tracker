@@ -24,9 +24,7 @@ export function AnalyticsSection({
   savingsHistory,
   onSelectMonth,
 }: AnalyticsSectionProps) {
-  const [expanded, setExpanded] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 769px)').matches,
-  )
+  const [expanded, setExpanded] = useState(false)
 
   return (
     <section id="analytics" className="analytics-section" aria-labelledby="analytics-heading">

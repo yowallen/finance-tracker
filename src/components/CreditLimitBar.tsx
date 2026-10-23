@@ -1,5 +1,9 @@
 import { formatMoney } from '../lib/format'
 
+/** Regular credit takes 70% of the track; the Madness Limit takes 30%. */
+const REGULAR_SHARE = 70
+const MADNESS_SHARE = 30
+
 interface CreditLimitBarProps {
   cardName: string
   cardLimit: number
@@ -21,24 +25,33 @@ export function CreditLimitBar({
   const safeMadnessUsed = Math.min(safeMadnessLimit, Math.max(0, madnessUsed))
   const madnessAvailable = Math.max(0, safeMadnessLimit - safeMadnessUsed)
   const creditAvailable = Math.max(0, availableCredit)
-  const total = Math.max(0, cardLimit) + safeMadnessLimit
-  const used = Math.max(0, total - madnessAvailable - creditAvailable)
+  const safeCardLimit = Math.max(0, cardLimit)
+  const regularShare = safeMadnessLimit > 0 ? REGULAR_SHARE : 1
+  const madnessAvailableShare = safeMadnessLimit > 0
+    ? MADNESS_SHARE * (madnessAvailable / safeMadnessLimit)
+    : 0
+  const creditAvailableShare = safeCardLimit > 0
+    ? regularShare * Math.min(1, Math.max(0, creditAvailable / safeCardLimit))
+    : 0
+  const usedShare = Math.max(0, (safeMadnessLimit > 0 ? MADNESS_SHARE : 0) + regularShare - madnessAvailableShare - creditAvailableShare)
 
   const label = safeMadnessLimit > 0
-    ? `${cardName} limits. Available madness ${formatMoney(madnessAvailable)} of ${formatMoney(safeMadnessLimit)}. Available credit ${formatMoney(creditAvailable)} of ${formatMoney(cardLimit)}.`
-    : `${cardName} limits. Available credit ${formatMoney(creditAvailable)} of ${formatMoney(cardLimit)}.`
+    ? `${cardName} limits. Madness limit is 30% of the bar. Available madness ${formatMoney(madnessAvailable)} of ${formatMoney(safeMadnessLimit)}. Regular limit is 70% of the bar. Available credit ${formatMoney(creditAvailable)} of ${formatMoney(safeCardLimit)}.`
+    : `${cardName} limits. Available credit ${formatMoney(creditAvailable)} of ${formatMoney(safeCardLimit)}.`
 
   return (
     <div className={`cc-limits ${compact ? 'compact' : ''}`}>
       {!compact && <h5 className="cc-limits-title">Credit card limits</h5>}
       <div className="cc-limits-track" role="img" aria-label={label}>
-        {madnessAvailable > 0 && (
-          <span className="cc-limits-seg madness" style={{ flexGrow: madnessAvailable }} />
+        {madnessAvailableShare > 0 && (
+          <span className="cc-limits-seg madness" style={{ flexGrow: madnessAvailableShare }} />
         )}
-        {creditAvailable > 0 && (
-          <span className="cc-limits-seg credit" style={{ flexGrow: creditAvailable }} />
+        {creditAvailableShare > 0 && (
+          <span className="cc-limits-seg credit" style={{ flexGrow: creditAvailableShare }} />
         )}
-        {used > 0 && <span className="cc-limits-seg used" style={{ flexGrow: used }} />}
+        {usedShare > 0 && (
+          <span className="cc-limits-seg used" style={{ flexGrow: usedShare }} />
+        )}
       </div>
       <ul className="cc-limits-legend">
         {safeMadnessLimit > 0 && (

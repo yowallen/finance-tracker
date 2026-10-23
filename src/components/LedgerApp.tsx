@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BookMarked, Compass, LogOut } from 'lucide-react'
+import { BookMarked, ChevronLeft, Compass, LogOut } from 'lucide-react'
 import type { User } from 'firebase/auth'
 import { PaluwaganSection } from './Paluwagan'
 import { AnalyticsSection } from './AnalyticsSection'
@@ -120,6 +120,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
   const [autoTourClosed, setAutoTourClosed] = useState(false)
   const [tourSession, setTourSession] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [online, setOnline] = useState(() => navigator.onLine)
   const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null)
   const undoIdRef = useRef(0)
 
@@ -223,6 +224,18 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
     && savingsJourney.savedAmount === 0
   const tourOpen = manualTour || (isFreshAccount && !autoTourClosed && !hasSeenTutorial(userId))
 
+  useEffect(() => {
+    function updateOnline() {
+      setOnline(navigator.onLine)
+    }
+    window.addEventListener('online', updateOnline)
+    window.addEventListener('offline', updateOnline)
+    return () => {
+      window.removeEventListener('online', updateOnline)
+      window.removeEventListener('offline', updateOnline)
+    }
+  }, [])
+
   function openTour() {
     setTourSession((session) => session + 1)
     setManualTour(true)
@@ -251,16 +264,6 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
         .slice(0, 3),
     [reminders],
   )
-
-  const activePayday = useMemo(
-    () => paydayPeriods.find((period) => period.active) ?? null,
-    [paydayPeriods],
-  )
-
-  const showSafeSpendChip =
-    paydayBudgetEnabled &&
-    activePayday !== null &&
-    (paydaySettings.allowance > 0 || paydayPeriods.length > 0)
 
   const attentionTone = attentionReminders.some((item) => item.status === 'overdue')
     ? 'overdue'
@@ -620,14 +623,21 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
       <header className="topbar">
         <div className="topbar-brand">
           <h1 className="brand">
-            <BookMarked className="brand-icon" aria-hidden="true" />
-            Ledger
+            <button
+              type="button"
+              className="brand-home"
+              onClick={() => go('home')}
+              aria-current={view === 'home' ? 'page' : undefined}
+            >
+              <BookMarked className="brand-icon" aria-hidden="true" />
+              Ledger
+            </button>
           </h1>
-          <span className="topbar-email">{user.email ?? 'Signed in'}</span>
-          {hasPendingWrites && <span className="sync-chip">Saving…</span>}
-          {!hasPendingWrites && txFromCache && !txLoading && (
-            <span className="sync-chip">On this device</span>
-          )}
+          <div className="topbar-meta">
+            <span className="topbar-email">{user.email ?? 'Signed in'}</span>
+            {hasPendingWrites && <span className="sync-chip">Saving</span>}
+            {!hasPendingWrites && !online && <span className="sync-chip">Offline</span>}
+          </div>
         </div>
         <div className="topbar-actions">
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -663,6 +673,17 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
 
       <a className="skip-link" href="#ledger-main">Skip to content</a>
       <main id="ledger-main" className="main" aria-busy={dataLoading || hasPendingWrites}>
+        {(view === 'savings' || view === 'paluwagan') && (
+          <div className="page-back-row">
+            <button type="button" className="page-back" onClick={() => go('more')}>
+              <ChevronLeft aria-hidden="true" />
+              More
+            </button>
+            <h2 className="page-back-title">
+              {view === 'savings' ? 'Savings' : 'Paluwagan'}
+            </h2>
+          </div>
+        )}
         <MonthSelector
           year={year}
           month={month}
@@ -730,23 +751,6 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               </Suspense>
             )}
 
-            {view === 'home' && showSafeSpendChip && activePayday && (
-              <button
-                type="button"
-                className={`safe-spend-chip ${activePayday.left < 0 ? 'negative' : ''}`}
-                onClick={() => go('more')}
-              >
-                <span className="safe-spend-chip__label">Safe to spend</span>
-                <strong>{formatMoney(activePayday.left)}</strong>
-                {activePayday.perDay !== null && (
-                  <small>
-                    {formatMoney(activePayday.perDay)}/day · {activePayday.daysRemaining}{' '}
-                    {activePayday.daysRemaining === 1 ? 'day' : 'days'} left
-                  </small>
-                )}
-              </button>
-            )}
-
             {(txError || actionError) && (
               <p className="banner-error" role="alert">
                 {actionError ?? txError}
@@ -809,7 +813,17 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               onMarkPaid={handleMarkPaid}
             />}
 
-            {(view === 'home' || view === 'history') && <TransactionList
+            {view === 'home' && <AnalyticsSection
+              year={year}
+              month={month}
+              spendingStats={spendingStats}
+              spendingHistory={spendingHistory}
+              savingsStats={savingsStats}
+              savingsHistory={savingsHistory}
+              onSelectMonth={selectMonth}
+            />}
+
+            {view === 'history' && <TransactionList
               transactions={monthTransactions}
               allTransactions={ledgerTransactions}
               loading={txLoading}
@@ -853,7 +867,6 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               onDeleteInstallment={handleRemoveInstallment}
             />}
 
-            {view === 'savings' && <button type="button" className="text-btn" onClick={() => go('more')}>Back</button>}
             {view === 'savings' && <SavingsGoals
               journey={savingsJourney}
               loading={goalsLoading}
@@ -864,7 +877,6 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               onDelete={handleRemoveGoal}
             />}
 
-            {view === 'paluwagan' && <button type="button" className="text-btn" onClick={() => go('more')}>Back</button>}
             {view === 'paluwagan' && <PaluwaganSection
               circles={paluwaganCircles}
               loading={paluwaganLoading}
@@ -875,24 +887,12 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               onSetContributions={setPaluwaganContributions}
             />}
 
-            {view === 'analytics' && <button type="button" className="text-btn" onClick={() => go('more')}>Back</button>}
-            {view === 'analytics' && <AnalyticsSection
-              year={year}
-              month={month}
-              spendingStats={spendingStats}
-              spendingHistory={spendingHistory}
-              savingsStats={savingsStats}
-              savingsHistory={savingsHistory}
-              onSelectMonth={selectMonth}
-            />}
-
             {view === 'more' && (
               <section className="more-menu" aria-labelledby="more-heading">
                 <h2 id="more-heading">More</h2>
                 <button type="button" className="btn-ghost" onClick={() => go('savings')}>Savings</button>
                 <button type="button" className="btn-ghost" onClick={() => go('paluwagan')}>Paluwagan</button>
-                <button type="button" className="btn-ghost" onClick={() => go('analytics')}>Analytics</button>
-                <button type="button" className="btn-ghost" onClick={() => go('history')}>Transaction history</button>
+                <button type="button" className="btn-ghost" onClick={openHistory}>Transactions</button>
                 <button type="button" className="btn-ghost" onClick={() => setCsvImportOpen(true)}>Import CSV</button>
                 <button type="button" className="btn-ghost" onClick={openTour}>Take a tour</button>
                 {installPrompt.canInstall && (
@@ -935,11 +935,6 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               </Suspense>
             )}
 
-            <MobileBottomNav
-              view={view}
-              onNavigate={go}
-              onOpenAdd={() => openTransactionSheet()}
-            />
             <SectionTutorial
               key={tourSession}
               userId={userId}
@@ -955,7 +950,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
                   history: 'history',
                   'credit-cards': 'cards',
                   savings: 'savings',
-                  analytics: 'analytics',
+                  analytics: 'home',
                 }
                 const next = routes[id]
                 if (next) go(next)
@@ -964,6 +959,24 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
           </>
         )}
       </main>
+      <MobileBottomNav
+        view={view}
+        onNavigate={go}
+              onOpenAdd={() => openTransactionSheet()}
+              onOpenHistory={openHistory}
+              historyOpen={historyOpen}
+              email={user.email ?? 'Signed in'}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        onTour={openTour}
+        onLogOut={() => {
+          closeTransactionSheet()
+          closeHistory()
+          dismissUndo()
+          onLogOut()
+        }}
+        status={hasPendingWrites ? 'Saving' : !online ? 'Offline' : null}
+      />
     </div>
   )
 }

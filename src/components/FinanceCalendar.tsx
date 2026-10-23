@@ -243,16 +243,26 @@ export function FinanceCalendar({
             Calendar
           </h2>
         </div>
-        <p className="calendar-legend">
-          <span className="legend-dot bill" />Bill due
-          <span className="legend-dot income" />Income
-          <span className="legend-dot expense" />Expense
+        <ul className="calendar-legend">
+          <li className="legend-item">
+            <span className="legend-dot bill" aria-hidden="true" />
+            Bill due
+          </li>
+          <li className="legend-item">
+            <span className="legend-dot income" aria-hidden="true" />
+            Income
+          </li>
+          <li className="legend-item">
+            <span className="legend-dot expense" aria-hidden="true" />
+            Expense
+          </li>
           {cards.length > 0 && (
-            <>
-              <span className="legend-dot card" />Credit limit
-            </>
+            <li className="legend-item">
+              <span className="legend-dot card" aria-hidden="true" />
+              Credit limit
+            </li>
           )}
-        </p>
+        </ul>
       </div>
 
       {/* Average Daily Balance moved below the calendar layout to reduce visual clutter */}

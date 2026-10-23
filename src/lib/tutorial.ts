@@ -46,7 +46,7 @@ export const TUTORIAL_STEPS = [
   {
     id: 'analytics',
     title: 'Analytics',
-    body: 'Spending and savings charts compare this month with recent ones. Select a bar to jump to that month.',
+    body: 'Spending and savings charts sit on Home, under the month summary. Select a bar to jump to that month.',
   },
 ] as const
 

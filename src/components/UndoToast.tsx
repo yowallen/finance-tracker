@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { RotateCcw, X } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 
 export type UndoResource = 'transaction' | 'bill' | 'goal' | 'card' | 'installment'
 
@@ -144,14 +144,6 @@ export function UndoToast({ pending, onUndo, onDismiss }: UndoToastProps) {
           >
             <RotateCcw aria-hidden="true" />
             <span>Undo</span>
-          </button>
-          <button
-            type="button"
-            className="undo-toast-dismiss"
-            onClick={handleDismissClick}
-            aria-label="Dismiss notification"
-          >
-            <X aria-hidden="true" />
           </button>
         </div>
       </div>

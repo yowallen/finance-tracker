@@ -259,18 +259,6 @@ function PaydayBudgetForm({ settings, periods, onSave }: Readonly<PaydayBudgetPr
               <h3>{formatDay(period.start)} – {formatDay(period.end)}</h3>
               {period.active && <span className="payday-period__badge">This period</span>}
             </header>
-            {period.active && (
-              <div className={`payday-safe-spend ${period.left < 0 ? 'negative' : ''}`}>
-                <p className="payday-safe-spend__label">Safe to spend</p>
-                <p className="payday-safe-spend__amount">{formatMoney(period.left)}</p>
-                {period.perDay !== null && (
-                  <p className="payday-safe-spend__daily">
-                    {formatMoney(period.perDay)} a day for {period.daysRemaining}{' '}
-                    {period.daysRemaining === 1 ? 'day' : 'days'}
-                  </p>
-                )}
-              </div>
-            )}
             <dl>
               <div>
                 <dt>Income</dt>
