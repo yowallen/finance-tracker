@@ -26,13 +26,19 @@ interface SectionTutorialProps {
   userId: string
   open: boolean
   onClose: () => void
+  onStep?: (id: string) => void
 }
 
-export function SectionTutorial({ userId, open, onClose }: SectionTutorialProps) {
+export function SectionTutorial({ userId, open, onClose, onStep }: SectionTutorialProps) {
   const titleId = useId()
   const [stepIndex, setStepIndex] = useState(0)
   const step = TUTORIAL_STEPS[stepIndex]
   const isLast = stepIndex === TUTORIAL_STEPS.length - 1
+
+  useEffect(() => {
+    if (!open) return
+    onStep?.(step.id)
+  }, [open, onStep, step.id])
 
   useEffect(() => {
     if (!open) return undefined

@@ -12,7 +12,6 @@ import { MonthSelector } from './MonthSelector'
 import { usePaydayBudget } from '../hooks/usePaydayBudget'
 import { usePaluwagan } from '../hooks/usePaluwagan'
 import { MonthSummary } from './MonthSummary'
-import { QuickActions } from './QuickActions'
 import { SavingsGoals } from './SavingsGoals'
 import { SectionTutorial } from './SectionTutorial'
 import { ThemeToggle } from './ThemeToggle'
@@ -52,7 +51,7 @@ import { useToday } from '../hooks/useToday'
 import { dateInputToIso, formatMoney } from '../lib/format'
 import { isFeatureEnabled } from '../lib/featureFlags'
 import { billToInput, cardToInput, goalToInput, installmentToInput, txToInput } from '../lib/inputMappers'
-import { scrollToSection } from '../lib/scrollToSection'
+import { useHashRoute, type LedgerView } from '../lib/useHashRoute'
 import { hasSeenTutorial } from '../lib/tutorial'
 import '../App.css'
 import '../styles/mobile.css'
@@ -106,6 +105,7 @@ function reminderStatusLabel(reminder: BillReminder): string {
 
 function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppProps>) {
   const today = useToday()
+  const { view, go } = useHashRoute()
   const [pinnedMonth, setPinnedMonth] = useState<{ year: number; month: number } | null>(null)
   const year = pinnedMonth?.year ?? today.getFullYear()
   const month = pinnedMonth?.month ?? today.getMonth()
@@ -667,7 +667,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
           onNext={() => shiftMonth(1)}
         />
 
-        {isFreshAccount && (
+        {isFreshAccount && view === 'home' && (
           <section className="first-use-panel" aria-labelledby="first-use-heading">
             <div>
               <p className="eyebrow">Your private ledger is ready</p>
@@ -684,7 +684,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               <button type="button" className="btn-ghost" onClick={() => openTransactionSheet()}>
                 Add first transaction
               </button>
-              <button type="button" className="btn-ghost" onClick={() => scrollToSection('reminders')}>
+              <button type="button" className="btn-ghost" onClick={() => go('bills')}>
                 Set up a bill
               </button>
             </div>
@@ -697,7 +697,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
           </section>
         ) : (
           <>
-            <MonthSummary
+            {view === 'home' && <MonthSummary
               year={year}
               month={month}
               summary={summary}
@@ -714,10 +714,10 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               creditCards={cards}
               totalOutstanding={totalOutstanding}
               totalAvailableCredit={totalAvailableCredit}
-              onNavigateToCards={() => scrollToSection('credit-cards')}
-            />
+              onNavigateToCards={() => go('cards')}
+            />}
 
-            {paydayBudgetEnabled && (
+            {view === 'more' && paydayBudgetEnabled && (
               <Suspense fallback={<LoadingState variant="section" label="Loading payday budget…" />}>
                 <PaydayBudget
                   settings={paydaySettings}
@@ -727,11 +727,11 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               </Suspense>
             )}
 
-            {showSafeSpendChip && activePayday && (
+            {view === 'home' && showSafeSpendChip && activePayday && (
               <button
                 type="button"
                 className={`safe-spend-chip ${activePayday.left < 0 ? 'negative' : ''}`}
-                onClick={() => scrollToSection('payday')}
+                onClick={() => go('more')}
               >
                 <span className="safe-spend-chip__label">Safe to spend</span>
                 <strong>{formatMoney(activePayday.left)}</strong>
@@ -750,14 +750,14 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               </p>
             )}
 
-            {attentionReminders.length > 0 && (
+            {view === 'home' && attentionReminders.length > 0 && (
               <section
                 className={`overview-attention tone-${attentionTone}`}
                 aria-live="polite"
               >
                 <div className="overview-attention-header">
                   <h3>Needs attention</h3>
-                  <button type="button" className="text-btn" onClick={() => scrollToSection('reminders')}>
+                  <button type="button" className="text-btn" onClick={() => go('bills')}>
                     Review bills
                   </button>
                 </div>
@@ -777,14 +777,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               </section>
             )}
 
-            <QuickActions
-              onAddTransaction={() => openTransactionSheet()}
-              onReviewBills={() => scrollToSection('reminders')}
-              onOpenHistory={openHistory}
-              onOpenCreditCards={() => scrollToSection('credit-cards')}
-            />
-
-            <FinanceCalendar 
+            {view === 'calendar' && <FinanceCalendar 
               year={year}
               month={month}
               reminders={reminders}
@@ -796,9 +789,9 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               allTransactions={ledgerTransactions}
               transactions={monthTransactions}
               onUpdate={updateBill}
-            />
+            />}
 
-            <BillReminders
+            {view === 'bills' && <BillReminders
               year={year}
               month={month}
               reminders={reminders}
@@ -811,9 +804,9 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               statements={statements}
               onApplyAllocation={handleApplyAllocation}
               onMarkPaid={handleMarkPaid}
-            />
+            />}
 
-            <TransactionList
+            {(view === 'home' || view === 'history') && <TransactionList
               transactions={monthTransactions}
               allTransactions={ledgerTransactions}
               loading={txLoading}
@@ -822,7 +815,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               onViewAll={openHistory}
               onImportCsv={() => setCsvImportOpen(true)}
               cardById={cardById}
-            />
+            />}
 
             <TransactionHistoryPanel
               open={historyOpen}
@@ -837,7 +830,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               cardById={cardById}
             />
 
-            <CreditCards
+            {view === 'cards' && <CreditCards
               cards={cards}
               statements={statements}
               allTransactions={cardTransactions}
@@ -855,9 +848,10 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               onCashAdvance={handleCashAdvance}
               onInstallmentPurchase={handleInstallmentPurchase}
               onDeleteInstallment={handleRemoveInstallment}
-            />
+            />}
 
-            <SavingsGoals
+            {view === 'savings' && <button type="button" className="text-btn" onClick={() => go('more')}>Back</button>}
+            {view === 'savings' && <SavingsGoals
               journey={savingsJourney}
               loading={goalsLoading}
               error={goalsError}
@@ -865,9 +859,10 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               onUpdate={updateGoal}
               onContribute={contributeGoal}
               onDelete={handleRemoveGoal}
-            />
+            />}
 
-            <PaluwaganSection
+            {view === 'paluwagan' && <button type="button" className="text-btn" onClick={() => go('more')}>Back</button>}
+            {view === 'paluwagan' && <PaluwaganSection
               circles={paluwaganCircles}
               loading={paluwaganLoading}
               error={paluwaganError}
@@ -875,9 +870,10 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               onUpdate={updatePaluwagan}
               onDelete={removePaluwagan}
               onSetContributions={setPaluwaganContributions}
-            />
+            />}
 
-            <AnalyticsSection
+            {view === 'analytics' && <button type="button" className="text-btn" onClick={() => go('more')}>Back</button>}
+            {view === 'analytics' && <AnalyticsSection
               year={year}
               month={month}
               spendingStats={spendingStats}
@@ -885,7 +881,19 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               savingsStats={savingsStats}
               savingsHistory={savingsHistory}
               onSelectMonth={selectMonth}
-            />
+            />}
+
+            {view === 'more' && (
+              <section className="more-menu" aria-labelledby="more-heading">
+                <h2 id="more-heading">More</h2>
+                <button type="button" className="btn-ghost" onClick={() => go('savings')}>Savings</button>
+                <button type="button" className="btn-ghost" onClick={() => go('paluwagan')}>Paluwagan</button>
+                <button type="button" className="btn-ghost" onClick={() => go('analytics')}>Analytics</button>
+                <button type="button" className="btn-ghost" onClick={() => go('history')}>Transaction history</button>
+                <button type="button" className="btn-ghost" onClick={() => setCsvImportOpen(true)}>Import CSV</button>
+                <button type="button" className="btn-ghost" onClick={openTour}>Take a tour</button>
+              </section>
+            )}
 
             <TransactionSheet
               open={sheetOpen}
@@ -914,17 +922,30 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
             )}
 
             <MobileBottomNav
-              onGoOverview={() => scrollToSection('overview')}
-              onGoCalendar={() => scrollToSection('calendar')}
+              view={view}
+              onNavigate={go}
               onOpenAdd={() => openTransactionSheet()}
-              onGoHistory={openHistory}
-              historyOpen={historyOpen}
             />
             <SectionTutorial
               key={tourSession}
               userId={userId}
               open={tourOpen && !dataLoading}
               onClose={closeTour}
+              onStep={(id) => {
+                const routes: Record<string, LedgerView> = {
+                  'month-nav': 'home',
+                  overview: 'home',
+                  'primary-nav': 'home',
+                  calendar: 'calendar',
+                  reminders: 'bills',
+                  history: 'history',
+                  'credit-cards': 'cards',
+                  savings: 'savings',
+                  analytics: 'analytics',
+                }
+                const next = routes[id]
+                if (next) go(next)
+              }}
             />
           </>
         )}

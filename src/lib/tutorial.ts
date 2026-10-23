@@ -14,9 +14,9 @@ export const TUTORIAL_STEPS = [
     body: 'This is the month at a glance: running balance, income, expenses, and bills. If you add credit cards, each card gets its own snapshot here.',
   },
   {
-    id: 'quick-actions',
-    title: 'Shortcuts',
-    body: 'Add a transaction, jump to bills, open history, or go to your credit cards without scrolling.',
+    id: 'primary-nav',
+    title: 'Move around',
+    body: 'The bar at the bottom opens Home, Calendar, Bills, Cards, and More. Add is always the button above it.',
   },
   {
     id: 'calendar',

@@ -1,72 +1,37 @@
-import { CalendarDays, List, Plus, Wallet } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CalendarDays, CreditCard, House, LayoutGrid, Plus, ReceiptText } from 'lucide-react'
+import type { LedgerView } from '../lib/useHashRoute'
 
 interface MobileBottomNavProps {
-  onGoOverview: () => void
-  onGoCalendar: () => void
+  view: LedgerView
+  onNavigate: (view: LedgerView) => void
   onOpenAdd: () => void
-  onGoHistory: () => void
-  historyOpen?: boolean
 }
 
-const SECTION_IDS = ['overview', 'calendar', 'history']
+const TABS: Array<{ id: LedgerView; label: string; icon: typeof House }> = [
+  { id: 'home', label: 'Home', icon: House },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'bills', label: 'Bills', icon: ReceiptText },
+  { id: 'cards', label: 'Cards', icon: CreditCard },
+  { id: 'more', label: 'More', icon: LayoutGrid },
+]
 
-export function MobileBottomNav({
-  onGoOverview,
-  onGoCalendar,
-  onOpenAdd,
-  onGoHistory,
-  historyOpen = false,
-}: MobileBottomNavProps) {
-  const [activeSection, setActiveSection] = useState('overview')
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
-
-        if (visible?.target?.id) {
-          setActiveSection(visible.target.id)
-        }
-      },
-      {
-        rootMargin: '-30% 0px -45% 0px',
-        threshold: [0.2, 0.4, 0.6],
-      },
-    )
-
-    SECTION_IDS.forEach((id) => {
-      const element = document.getElementById(id)
-      if (element) observer.observe(element)
-    })
-
-    return () => observer.disconnect()
-  }, [])
-
-  const currentSection = historyOpen ? 'history' : activeSection
+export function MobileBottomNav({ view, onNavigate, onOpenAdd }: MobileBottomNavProps) {
+  const current = view === 'savings' || view === 'paluwagan' || view === 'analytics' ? 'more' : view
 
   return (
-    <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
-      <button
-        type="button"
-        className={`mobile-bottom-nav__item ${currentSection === 'overview' ? 'active' : ''}`}
-        onClick={onGoOverview}
-        aria-current={currentSection === 'overview' ? 'page' : undefined}
-      >
-        <Wallet aria-hidden="true" />
-        <span>Overview</span>
-      </button>
-      <button
-        type="button"
-        className={`mobile-bottom-nav__item ${currentSection === 'calendar' ? 'active' : ''}`}
-        onClick={onGoCalendar}
-        aria-current={currentSection === 'calendar' ? 'page' : undefined}
-      >
-        <CalendarDays aria-hidden="true" />
-        <span>Calendar</span>
-      </button>
+    <nav id="primary-nav" className="mobile-bottom-nav" aria-label="Primary">
+      {TABS.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          className={`mobile-bottom-nav__item ${current === id ? 'active' : ''}`}
+          onClick={() => onNavigate(id)}
+          aria-current={current === id ? 'page' : undefined}
+        >
+          <Icon aria-hidden="true" />
+          <span>{label}</span>
+        </button>
+      ))}
       <button
         type="button"
         className="mobile-bottom-nav__item mobile-bottom-nav__item--add"
@@ -75,15 +40,6 @@ export function MobileBottomNav({
       >
         <Plus aria-hidden="true" />
         <span>Add</span>
-      </button>
-      <button
-        type="button"
-        className={`mobile-bottom-nav__item ${currentSection === 'history' ? 'active' : ''}`}
-        onClick={onGoHistory}
-        aria-current={currentSection === 'history' ? 'page' : undefined}
-      >
-        <List aria-hidden="true" />
-        <span>History</span>
       </button>
     </nav>
   )
