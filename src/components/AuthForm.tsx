@@ -78,6 +78,10 @@ export function AuthForm({
             <input
               type="email"
               autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              enterKeyHint="next"
+              inputMode="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}

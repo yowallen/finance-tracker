@@ -19,6 +19,7 @@ import { isSavingsWithdraw } from '../types/transaction'
 import { getCurrentCashbackForTransaction } from '../services/creditCards'
 import { formatDate, formatMoney } from '../lib/format'
 import { LoadingState } from './LoadingState'
+import { EmptyState } from './ui/EmptyState'
 
 type SortField = 'date' | 'amount' | 'type' | 'category'
 type SortDirection = 'asc' | 'desc'
@@ -383,9 +384,10 @@ export function TransactionHistoryBody({
       {loading ? (
         <LoadingState variant="section" label="Loading transactions…" />
       ) : sortedTransactions.length === 0 ? (
-        <p className="empty-state">
-          No transactions this month yet. Use Add to record an expense or income.
-        </p>
+        <EmptyState
+          title="No transactions this month yet."
+          body="Use Add to record an expense or income."
+        />
       ) : (
         <TransactionEntries
           transactions={sortedTransactions}
@@ -546,9 +548,10 @@ export function TransactionList({
       {loading ? (
         <LoadingState variant="section" label="Loading transactions…" />
       ) : preview.length === 0 ? (
-        <p className="empty-state">
-          No transactions this month yet. Use Add to record an expense or income.
-        </p>
+        <EmptyState
+          title="No transactions this month yet."
+          body="Use Add to record an expense or income."
+        />
       ) : (
         <TransactionEntries
           transactions={preview}

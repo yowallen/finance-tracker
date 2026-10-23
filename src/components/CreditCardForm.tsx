@@ -578,7 +578,8 @@ export function CreditCardForm({
               ref={lastFourRef}
               type="text"
               inputMode="numeric"
-              autoComplete="cc-number"
+              autoComplete="off"
+              enterKeyHint="done"
               required
               maxLength={4}
               value={lastFour}
