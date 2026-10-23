@@ -1,3 +1,5 @@
+import { readStorage, writeStorage } from './storage'
+
 const STORAGE_PREFIX = 'ledger.tutorialSeen:'
 
 export const TUTORIAL_STEPS = [
@@ -53,17 +55,9 @@ function storageKey(userId: string): string {
 }
 
 export function hasSeenTutorial(userId: string): boolean {
-  try {
-    return localStorage.getItem(storageKey(userId)) === '1'
-  } catch {
-    return false
-  }
+  return readStorage(storageKey(userId)) === '1'
 }
 
 export function markTutorialSeen(userId: string): void {
-  try {
-    localStorage.setItem(storageKey(userId), '1')
-  } catch {
-    // Ignore storage failures (private mode, etc.)
-  }
+  writeStorage(storageKey(userId), '1')
 }

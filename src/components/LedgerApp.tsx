@@ -158,7 +158,6 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
     activeCards,
     statements,
     cardTransactions,
-    interestProjections,
     totalOutstanding,
     totalAvailableCredit,
     utilizationHistories,
@@ -848,7 +847,6 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               cards={cards}
               statements={statements}
               allTransactions={cardTransactions}
-              interestProjections={interestProjections}
               utilizationHistories={utilizationHistories}
               loading={ccLoading}
               error={ccError ?? installmentError}

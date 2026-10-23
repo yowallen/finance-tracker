@@ -11,7 +11,6 @@ import {
   deleteCreditCard,
   getNextDueStatement,
   groupCreditCards,
-  projectInterest,
   subscribeCreditCards,
   updateCreditCard,
 } from '../services/creditCards'
@@ -106,16 +105,6 @@ export function useCreditCards(
     [visibleCards, cardTransactions, year, month],
   )
 
-  const interestProjections = useMemo(
-    () => pools
-      .filter((pool) => pool.primary.active && pool.primary.apr && pool.primary.apr > 0)
-      .map((pool) => {
-        const statement = computePoolStatement(pool, cardTransactions, year, month)
-        return projectInterest(pool.primary, statement.outstandingBalance, 24)
-      }),
-    [pools, cardTransactions, year, month],
-  )
-
   const utilizationHistories = useMemo(
     () => pools
       .filter((pool) => pool.cards.some((card) => card.active))
@@ -166,7 +155,6 @@ export function useCreditCards(
     totalOutstanding,
     totalAvailableCredit,
     nextDueStatement,
-    interestProjections,
     utilizationHistories,
     aggregateCashback,
     aggregatePoints,

@@ -12,6 +12,8 @@ export interface Transaction {
   description: string
   /** ISO date string for when the transaction occurred (date only). */
   occurredAt: string
+  /** Epoch milliseconds for occurredAt, set when a document is read. */
+  occurredMs?: number
   createdAt: string
   /** Links a payment to a recurring monthly bill reminder. */
   recurringBillId?: string

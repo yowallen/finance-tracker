@@ -63,6 +63,8 @@ function mapDoc(
     }
   }
 
+  const occurredAtIso = toIso(occurredAt, timestampCtor)
+
   return {
     id,
     userId,
@@ -70,7 +72,8 @@ function mapDoc(
     amount,
     category,
     description,
-    occurredAt: toIso(occurredAt, timestampCtor),
+    occurredAt: occurredAtIso,
+    occurredMs: new Date(occurredAtIso).getTime(),
     createdAt: toIso(data.createdAt, timestampCtor),
     ...(typeof data.recurringBillId === 'string'
       ? { recurringBillId: data.recurringBillId }
@@ -347,14 +350,31 @@ export async function deleteTransaction(id: string): Promise<void> {
   await fs.deleteDoc(fs.doc(db, COLLECTION, id))
 }
 
+export function transactionMonth(tx: Pick<Transaction, 'occurredAt' | 'occurredMs'>): { year: number; month: number } {
+  const d = new Date(tx.occurredMs ?? tx.occurredAt)
+  return { year: d.getFullYear(), month: d.getMonth() }
+}
+
+export function indexTransactionsByMonth(transactions: Transaction[]): Map<string, Transaction[]> {
+  const index = new Map<string, Transaction[]>()
+  for (const tx of transactions) {
+    const { year, month } = transactionMonth(tx)
+    const key = `${year}-${month}`
+    const bucket = index.get(key)
+    if (bucket) bucket.push(tx)
+    else index.set(key, [tx])
+  }
+  return index
+}
+
 export function filterByMonth(
   transactions: Transaction[],
   year: number,
   month: number,
 ): Transaction[] {
   return transactions.filter((tx) => {
-    const d = new Date(tx.occurredAt)
-    return d.getFullYear() === year && d.getMonth() === month
+    const when = transactionMonth(tx)
+    return when.year === year && when.month === month
   })
 }
 

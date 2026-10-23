@@ -31,7 +31,7 @@ import { CreditLimitBar } from './CreditLimitBar'
 import { LoadingState } from './LoadingState'
 import { UtilizationChart } from './UtilizationChart'
 import { formatDate, formatMoney } from '../lib/format'
-import { computePointsForTransaction, computeStatementPeriod, getCurrentCashbackForTransaction, getNextBillingCycleBalance, groupCreditCards, summarizeCardCashback, syncSharedLimitMembership } from '../services/creditCards'
+import { computePointsForTransaction, computeStatementPeriod, getCurrentCashbackForTransaction, getNextBillingCycleBalance, groupCreditCards, projectInterest, summarizeCardCashback, syncSharedLimitMembership } from '../services/creditCards'
 import { supportsBpiCashFeatures } from '../services/cardInstallments'
 import type { CardInstallment } from '../types/cardInstallment'
 import { installmentLabel, madnessShare } from '../types/cardInstallment'
@@ -40,7 +40,6 @@ import type {
   CreditCard,
   CreditCardInput,
   CreditCardStatement,
-  InterestProjection,
   UtilizationHistory,
 } from '../types/creditCard'
 
@@ -52,7 +51,6 @@ interface CreditCardsProps {
   cards: CreditCard[]
   statements: CreditCardStatement[]
   allTransactions?: Transaction[]
-  interestProjections: InterestProjection[]
   utilizationHistories: UtilizationHistory[]
   loading: boolean
   error: string | null
@@ -114,7 +112,6 @@ export function CreditCards({
   cards,
   statements,
   allTransactions = [],
-  interestProjections,
   utilizationHistories,
   loading,
   error,
@@ -144,10 +141,6 @@ export function CreditCards({
   const [historyExpandedByCardId, setHistoryExpandedByCardId] = useState<Record<string, boolean>>({})
   const [cashCardId, setCashCardId] = useState<string | null>(null)
 
-  const projectionByCardId = useMemo(
-    () => new Map(interestProjections.map((p) => [p.cardId, p])),
-    [interestProjections],
-  )
   const utilizationByCardId = useMemo(
     () => new Map(utilizationHistories.map((history) => [history.cardId, history])),
     [utilizationHistories],
@@ -222,6 +215,14 @@ export function CreditCards({
     () => new Map(statements.map((statement) => [statement.card.id, statement])),
     [statements],
   )
+  const activeProjection = useMemo(() => {
+    if (!projectionCardId) return null
+    const statement = statementByCardId.get(projectionCardId)
+    const pool = groupCreditCards(cards).find((item) => item.primary.id === projectionCardId)
+    if (!statement || !pool || !(pool.primary.apr && pool.primary.apr > 0)) return null
+    if (statement.outstandingBalance <= 0) return null
+    return projectInterest(pool.primary, statement.outstandingBalance, 24)
+  }, [projectionCardId, statementByCardId, cards])
 
   const redeemCard = useMemo(
     () => cards.find((card) => card.id === redeemCardId) ?? null,
@@ -863,7 +864,7 @@ export function CreditCards({
                           <span className="cc-projection-label">Use cashback</span>
                         </button>
                       )}
-                      {card.apr && card.apr > 0 && projectionByCardId.has(card.id) && (
+                      {card.apr && card.apr > 0 && statement.outstandingBalance > 0 && (
                         <button
                           type="button"
                           className="btn-ghost btn-sm cc-projection-btn"
@@ -902,10 +903,10 @@ export function CreditCards({
         )
       })()}
 
-      {projectionCardId && projectionByCardId.has(projectionCardId) && (
+      {activeProjection && (
         <Suspense fallback={null}>
           <InterestProjectionComponent
-            projection={projectionByCardId.get(projectionCardId)!}
+            projection={activeProjection}
             onClose={closeProjection}
           />
         </Suspense>

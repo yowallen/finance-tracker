@@ -4,11 +4,13 @@ import {
   createTransaction,
   createTransactionsBatch,
   deleteTransaction,
-  filterByMonth,
+  indexTransactionsByMonth,
   subscribeTransactions,
   updateTransaction,
 } from '../services/transactions'
 import type { Transaction, TransactionInput } from '../types/transaction'
+
+const EMPTY_TRANSACTIONS: Transaction[] = []
 
 export function useTransactions(userId: string | undefined, year: number, month: number) {
   const [all, setAll] = useState<Transaction[]>([])
@@ -38,10 +40,8 @@ export function useTransactions(userId: string | undefined, year: number, month:
 
   const visibleAll = useMemo(() => (userId ? all : []), [userId, all])
 
-  const monthly = useMemo(
-    () => filterByMonth(visibleAll, year, month),
-    [visibleAll, year, month],
-  )
+  const byMonth = useMemo(() => indexTransactionsByMonth(visibleAll), [visibleAll])
+  const monthly = byMonth.get(`${year}-${month}`) ?? EMPTY_TRANSACTIONS
 
   const summary = useMemo(
     () => computeMonthlySummary(monthly),

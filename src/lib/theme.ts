@@ -1,3 +1,5 @@
+import { readStorage, writeStorage } from './storage'
+
 export type ThemeMode = 'light' | 'dark'
 
 const STORAGE_KEY = 'ledger.theme'
@@ -7,12 +9,8 @@ function systemPrefersDark(): boolean {
 }
 
 export function readStoredTheme(): ThemeMode {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored === 'light' || stored === 'dark') return stored
-  } catch {
-    // Ignore storage failures (private mode, etc.)
-  }
+  const stored = readStorage(STORAGE_KEY)
+  if (stored === 'light' || stored === 'dark') return stored
   return systemPrefersDark() ? 'dark' : 'light'
 }
 
@@ -28,9 +26,5 @@ export function applyTheme(mode: ThemeMode): void {
 }
 
 export function persistTheme(mode: ThemeMode): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, mode)
-  } catch {
-    // Ignore storage failures (private mode, etc.)
-  }
+  writeStorage(STORAGE_KEY, mode)
 }
