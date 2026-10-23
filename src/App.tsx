@@ -4,7 +4,7 @@ import { LoadingState } from './components/LoadingState'
 import { useAuth } from './hooks/useAuth'
 import { useTheme } from './hooks/useTheme'
 import { getFirestoreClient } from './lib/firebase'
-import './App.css'
+import './styles/entry.css'
 
 // The whole signed-in tree (Firestore data layer included) loads on demand,
 // keeping the entry chunk to the sign-in experience.

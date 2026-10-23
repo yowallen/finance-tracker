@@ -54,6 +54,8 @@ import { isFeatureEnabled } from '../lib/featureFlags'
 import { billToInput, cardToInput, goalToInput, installmentToInput, txToInput } from '../lib/inputMappers'
 import { scrollToSection } from '../lib/scrollToSection'
 import { hasSeenTutorial } from '../lib/tutorial'
+import '../App.css'
+import '../styles/mobile.css'
 
 const CsvImportSheet = lazy(() => import('./CsvImportSheet').then((mod) => ({ default: mod.CsvImportSheet })))
 const PaydayBudget = lazy(() => import('./PaydayBudget').then((mod) => ({ default: mod.PaydayBudget })))

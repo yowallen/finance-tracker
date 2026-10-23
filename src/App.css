@@ -39,7 +39,7 @@
 .loading-spinner {
   width: 2rem;
   height: 2rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 3px solid var(--md-sys-color-surface-container-high);
   border-top-color: var(--accent);
   animation: loading-spin 0.7s linear infinite;
@@ -128,7 +128,7 @@ select,
   min-height: 52px;
   padding: 0.75rem 0.5rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--ink);
   font-weight: 600;
@@ -258,6 +258,7 @@ select,
 .transaction-sheet {
   width: min(100%, 46rem);
   max-height: min(90vh, 52rem);
+  max-height: min(90dvh, 52rem);
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -285,7 +286,7 @@ select,
 .transaction-sheet__handle {
   width: 3.1rem;
   height: 0.3rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ink-soft) 55%, var(--line));
   align-self: center;
   margin: 0.15rem auto 0;
@@ -383,7 +384,7 @@ select,
   .month-selector {
     margin-bottom: 0.85rem;
     padding: 0.45rem 0.5rem;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--surface-solid) 92%, var(--paper));
     border: 1px solid var(--line);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02);
@@ -593,7 +594,7 @@ select,
   height: 3px;
   margin: -0.25rem 0 0.75rem;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--md-sys-color-surface-container-high);
 }
 
@@ -731,7 +732,7 @@ select,
   min-height: 2.75rem;
   padding: 0;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
   flex-shrink: 0;
@@ -805,7 +806,7 @@ select,
   min-width: 2.75rem;
   min-height: 2.75rem;
   padding: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: none;
   background: var(--md-sys-color-surface-container-high);
   font-size: 1.4rem;
@@ -1070,13 +1071,13 @@ html[data-theme='light'] .outlook-card.selected {
   gap: 0.35rem;
   padding: 0.3rem;
   background: var(--md-sys-color-surface-container);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .type-tab {
   border: none;
   background: transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0.55rem 0.4rem;
   font-weight: 600;
   font-size: 0.875rem;
@@ -1135,7 +1136,7 @@ select {
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  border: 1px solid var(--line);
+  border: 1px solid var(--md-sys-color-outline);
   border-radius: var(--radius-xs);
   padding: 0.75rem 0.85rem;
   background: var(--md-sys-color-surface-container-highest);
@@ -1171,7 +1172,7 @@ select:focus {
   min-width: 0;
   min-height: 44px;
   box-sizing: border-box;
-  border: 1px solid var(--line);
+  border: 1px solid var(--md-sys-color-outline);
   border-radius: var(--radius-xs);
   background: var(--md-sys-color-surface-container-highest);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -1221,7 +1222,9 @@ select:focus {
 }
 
 /* iOS Safari gives native date inputs an intrinsic width that ignores width: 100%. */
-input[type='date'] {
+input[type='date'],
+input[type='month'],
+input[type='time'] {
   -webkit-appearance: none;
   appearance: none;
   display: block;
@@ -1314,7 +1317,7 @@ input[type='date']::-webkit-date-and-time-value {
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0.7rem 1.35rem;
   letter-spacing: 0.02em;
   box-shadow: var(--elevation-1);
@@ -1347,7 +1350,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
   background: transparent;
   color: var(--accent);
   font-weight: 600;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 1rem;
   letter-spacing: 0.02em;
   transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -1387,7 +1390,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
   min-width: 2.75rem;
   min-height: 2.75rem;
   padding: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: none;
   background: var(--md-sys-color-surface-container-high);
   font-size: 1.4rem;
@@ -1537,7 +1540,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
   letter-spacing: 0.05em;
   font-weight: 700;
   padding: 0.2rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--md-sys-color-surface-container-high);
 }
 
@@ -1593,7 +1596,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
   gap: 0.28rem;
   padding: 0.18rem 0.46rem;
   border: 1px solid color-mix(in srgb, var(--income) 32%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--income) 12%, transparent);
   color: var(--income);
   font-size: 0.62rem;
@@ -1892,7 +1895,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
 
 .spending-category-track {
   height: 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--md-sys-color-surface-container-high);
   overflow: hidden;
 }
@@ -1994,7 +1997,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
   letter-spacing: 0.05em;
   font-weight: 700;
   padding: 0.2rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--md-sys-color-surface-container-high);
 }
 
@@ -2124,7 +2127,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
   right: 0;
   top: 50%;
   height: 0.7rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--md-sys-color-surface-container-high);
   transform: translateY(-50%);
   overflow: hidden;
@@ -2153,7 +2156,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
   top: 50%;
   width: 0.85rem;
   height: 0.85rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--md-sys-color-surface-container-highest);
   border: 2px solid var(--line);
   transform: translate(-50%, -50%);
@@ -2233,7 +2236,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
   right: 0.45rem;
   width: 1.15rem;
   height: 1.15rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
   display: grid;
@@ -2251,7 +2254,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
 .stat-meta.savings-earmark {
   color: var(--md-sys-color-on-secondary-container);
   background: var(--md-sys-color-secondary-container);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0.2rem 0.55rem;
   width: fit-content;
   margin-top: 0.2rem;
@@ -2429,7 +2432,7 @@ html[data-theme='dark'] .btn-primary:hover:not(:disabled) {
   display: inline-block;
   width: 0.55rem;
   height: 0.55rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   margin-right: 0.35rem;
   vertical-align: middle;
 }
@@ -2936,7 +2939,7 @@ html[data-theme='light'] .calendar-detail-item {
     padding: 0.5rem 0.75rem;
     font-size: 0.85rem;
     font-weight: 600;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     box-shadow: none;
     letter-spacing: 0;
   }
@@ -2985,7 +2988,7 @@ html[data-theme='light'] .calendar-detail-item {
   min-width: 2.4rem;
   min-height: 2.4rem;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -3124,7 +3127,7 @@ html[data-theme='light'] .calendar-detail-item {
   font-weight: 600;
   font-size: 0.9rem;
   padding: 0.6rem 1rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   min-height: 44px; /* WCAG 2.2 touch target */
   transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
@@ -3165,7 +3168,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   opacity: 0.7;
   min-width: 44px;
   min-height: 44px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   transition: opacity 0.15s ease, background-color 0.15s ease;
 }
@@ -3392,7 +3395,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   min-height: 2.75rem;
   padding: 0.55rem 0.9rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
 }
 
@@ -3423,7 +3426,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   color: var(--accent);
   background: var(--accent-soft);
   padding: 0.12rem 0.4rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow-wrap: anywhere;
 }
 
@@ -3740,7 +3743,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   justify-content: center;
   min-height: 1.75rem;
   padding: 0.22rem 0.55rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -3837,7 +3840,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   width: 100%;
   height: 0.5rem;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--md-sys-color-surface-container-high);
 }
 
@@ -3894,7 +3897,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
 .cc-limits-seg {
   height: 100%;
   min-width: 0.55rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   flex-basis: 0;
 }
 
@@ -3933,7 +3936,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   width: 0.7rem;
   height: 0.7rem;
   margin-top: 0.28rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   flex-shrink: 0;
 }
 
@@ -4472,7 +4475,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   min-height: 2.75rem;
   padding: 0.4rem 0.75rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink-soft);
   font-size: 0.82rem;
@@ -4638,7 +4641,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   min-height: 2rem;
   padding: 0.25rem 0.65rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink-soft);
   font-size: 0.78rem;
@@ -4669,7 +4672,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
 .payday-period__badge {
   color: var(--accent);
   background: var(--accent-soft);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0.15rem 0.5rem;
   font-size: 0.72rem;
   font-weight: 700;
@@ -4754,7 +4757,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   gap: 0.2rem;
   padding: 0.14rem 0.38rem;
   border: 1px solid color-mix(in srgb, var(--income) 32%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--income) 12%, transparent);
   color: var(--income);
   font-size: 0.58rem;
@@ -5011,7 +5014,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   width: fit-content;
   margin-top: 0.1rem;
   padding: 0.18rem 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--bill);
   background: var(--bill-container);
   font-size: 0.68rem;
@@ -5032,7 +5035,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   min-height: 1.5rem;
   max-width: 100%;
   padding: 0.2rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--accent);
   background: var(--accent-soft);
   font-size: 0.7rem;
@@ -5379,7 +5382,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   min-width: 2.75rem;
   min-height: 2.75rem;
   padding: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: none;
   background: var(--md-sys-color-surface-container-high);
   color: var(--ink-soft);
@@ -5677,7 +5680,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   padding: 0.4rem 0.7rem;
   font-size: 0.78rem;
   font-weight: 600;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: var(--md-sys-color-surface-container-highest);
   color: var(--accent);
@@ -5909,7 +5912,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   padding: 0.45rem 0.75rem;
   font-size: 0.78rem;
   font-weight: 600;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: var(--md-sys-color-surface-container-highest);
   color: var(--accent);
@@ -5944,8 +5947,9 @@ html[data-theme='dark'] .undo-toast-undo:hover {
 
 @media (max-width: 520px) {
   .interest-projection-content {
-    width: 100vw;
+    width: 100%;
     max-height: 100vh;
+    max-height: 100dvh;
     border-radius: 0;
     height: 100%;
   }
@@ -6145,7 +6149,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   justify-content: center;
   gap: 0.5rem;
   padding: 0.8rem 1.1rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.96rem;
   line-height: 1.2;
 }
@@ -6189,7 +6193,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   color: var(--accent);
   background: var(--accent-soft);
   padding: 0.15rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   margin-bottom: 0.35rem;
 }
 
@@ -6411,7 +6415,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   justify-content: center;
   width: 1.5rem;
   height: 1.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
   flex-shrink: 0;
@@ -6578,7 +6582,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
 .cc-installment-progress {
   height: 0.3rem;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--line);
 }
 
@@ -6699,7 +6703,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   color: var(--muted);
   background: var(--md-sys-color-surface-container-high);
   padding: 0.1rem 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -6734,7 +6738,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   justify-content: center;
   width: 1.5rem;
   height: 1.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
   flex-shrink: 0;
@@ -7211,6 +7215,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
 
 .csv-import-sheet {
   max-height: min(92vh, 44rem);
+  max-height: min(92dvh, 44rem);
   overflow: auto;
 }
 

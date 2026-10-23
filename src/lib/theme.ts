@@ -16,9 +16,15 @@ export function readStoredTheme(): ThemeMode {
   return systemPrefersDark() ? 'dark' : 'light'
 }
 
+const THEME_COLORS: Record<ThemeMode, string> = {
+  light: '#e4e8e6',
+  dark: '#0f1512',
+}
+
 export function applyTheme(mode: ThemeMode): void {
   document.documentElement.setAttribute('data-theme', mode)
   document.documentElement.style.colorScheme = mode
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[mode])
 }
 
 export function persistTheme(mode: ThemeMode): void {

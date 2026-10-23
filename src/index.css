@@ -70,7 +70,7 @@ html[data-theme='light'] {
   /* App aliases mapped to Material tokens */
   --ink: var(--md-sys-color-on-surface);
   --ink-soft: var(--md-sys-color-on-surface-variant);
-  --muted: var(--md-sys-color-on-surface-variant);
+  --muted: #4d5c57;
   --paper: var(--md-sys-color-surface);
   --paper-2: var(--md-sys-color-surface-container);
   --surface: var(--md-sys-color-surface-container-lowest);
@@ -86,6 +86,22 @@ html[data-theme='light'] {
   --radius-sm: 12px;
   --radius-xs: 8px;
   --radius-lg: 20px;
+  --radius-pill: 999px;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --font-xs: 0.75rem;
+  --font-sm: 0.875rem;
+  --font-md: 1rem;
+  --font-lg: 1.25rem;
+  --z-sticky: 15;
+  --z-nav: 18;
+  --z-progress: 20;
+  --z-sheet: 40;
+  --z-toast: 100;
+  --focus-ring: 0 0 0 1px var(--accent);
+  --motion-fast: 150ms;
   --sans: 'Poppins', 'Poppins Fallback', system-ui, sans-serif;
   --display: 'Montserrat', 'Montserrat Fallback', system-ui, sans-serif;
 }
@@ -136,6 +152,7 @@ html[data-theme='dark'] {
 
   --accent-hover: #89f8d1;
   --shadow: var(--elevation-1);
+  --muted: #8ea099;
 }
 
 *,
@@ -152,8 +169,11 @@ body,
 
 html {
   font-family: var(--sans);
-  font-size: 16px;
+  font-size: 100%;
   line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  accent-color: var(--accent);
   letter-spacing: 0.015em;
   color: var(--ink);
   background: var(--paper);
@@ -173,7 +193,8 @@ body {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -181,6 +202,7 @@ select {
 button {
   cursor: pointer;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* One consistent keyboard-focus ring for every interactive element. */
