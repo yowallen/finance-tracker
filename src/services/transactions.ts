@@ -126,7 +126,10 @@ function applyCashFields(payload: Record<string, unknown>, input: TransactionInp
 
 export function subscribeTransactions(
   userId: string,
-  onData: (transactions: Transaction[]) => void,
+  onData: (
+    transactions: Transaction[],
+    meta?: { fromCache: boolean; hasPendingWrites: boolean },
+  ) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
   let disposed = false
@@ -159,7 +162,10 @@ export function subscribeTransactions(
             (a, b) =>
               new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
           )
-          onData(items)
+          onData(items, {
+            fromCache: snapshot.metadata.fromCache,
+            hasPendingWrites: snapshot.metadata.hasPendingWrites,
+          })
           if (invalidId) {
             onError(
               new Error(

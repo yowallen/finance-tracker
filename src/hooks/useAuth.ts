@@ -7,7 +7,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth'
-import { auth } from '../lib/firebase'
+import { auth, clearFirestoreCache } from '../lib/firebase'
 
 interface AuthState {
   user: User | null
@@ -96,6 +96,7 @@ export function useAuth() {
       return
     }
 
+    await clearFirestoreCache()
     await signOut(auth)
   }
 

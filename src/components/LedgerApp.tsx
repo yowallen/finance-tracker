@@ -117,7 +117,6 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
   const [manualTour, setManualTour] = useState(false)
   const [autoTourClosed, setAutoTourClosed] = useState(false)
   const [tourSession, setTourSession] = useState(0)
-  const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null)
   const undoIdRef = useRef(0)
@@ -130,6 +129,8 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
     summary,
     existingImportKeys,
     loading: txLoading,
+    fromCache: txFromCache,
+    hasPendingWrites,
     error: txError,
     add,
     addBatch,
@@ -212,6 +213,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
 
   const dataLoading = txLoading || billLoading || goalsLoading
   const isFreshAccount = !dataLoading
+    && !txFromCache
     && allTransactions.length === 0
     && bills.length === 0
     && cards.length === 0
@@ -325,16 +327,11 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
     setPinnedMonth({ year: nextYear, month: nextMonth })
   }
 
-  async function runSaved(work: () => Promise<void>) {
-    setSaving(true)
+  function runSaved(work: () => Promise<void>) {
     setActionError(null)
-    try {
-      await work()
-    } catch (err) {
+    void work().catch((err: unknown) => {
       setActionError(err instanceof Error ? err.message : 'Could not save that change.')
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   /** Stage an Undo offer for a just-applied destructive action. */
@@ -391,13 +388,11 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
   }
 
   async function handleSubmit(input: TransactionInput) {
-    await runSaved(async () => {
-      if (editing) {
-        await update(editing.id, input)
-      } else {
-        await add(input)
-      }
-      closeTransactionSheet()
+    const current = editing
+    closeTransactionSheet()
+    runSaved(async () => {
+      if (current) await update(current.id, input)
+      else await add(input)
     })
   }
 
@@ -518,8 +513,8 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
     const card = cardById.get(request.cardId)
     if (!card) throw new Error('This card is no longer available.')
     const occurredAt = dateInputToIso(request.date)
-    await runSaved(async () => {
-      await add({
+    const inputs: TransactionInput[] = [
+      {
         type: 'expense',
         amount: request.amount,
         category: 'Cash advance',
@@ -528,29 +523,31 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
         creditCardId: card.id,
         cashAdvance: true,
         cashAdvanceMonthlyRate: request.monthlyRate,
+      },
+    ]
+    if (request.fee > 0) {
+      inputs.push({
+        type: 'bill',
+        amount: request.fee,
+        category: 'Fee',
+        description: `Cash advance fee · ${card.name}`,
+        occurredAt,
+        creditCardId: card.id,
+        cashAdvance: true,
+        cashAdvanceMonthlyRate: request.monthlyRate,
       })
-      if (request.fee > 0) {
-        await add({
-          type: 'bill',
-          amount: request.fee,
-          category: 'Fee',
-          description: `Cash advance fee · ${card.name}`,
-          occurredAt,
-          creditCardId: card.id,
-          cashAdvance: true,
-          cashAdvanceMonthlyRate: request.monthlyRate,
-        })
-      }
-      if (request.recordIncome) {
-        // No creditCardId: income linked to a card is treated as a card payment.
-        await add({
-          type: 'income',
-          amount: request.amount,
-          category: 'Cash advance',
-          description: `Cash advance from ${card.name} •••• ${card.lastFour}`,
-          occurredAt,
-        })
-      }
+    }
+    if (request.recordIncome) {
+      inputs.push({
+        type: 'income',
+        amount: request.amount,
+        category: 'Cash advance',
+        description: `Cash advance from ${card.name} •••• ${card.lastFour}`,
+        occurredAt,
+      })
+    }
+    runSaved(async () => {
+      await addBatch(inputs)
     })
   }
 
@@ -591,19 +588,19 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
 
   async function handleApplyAllocation(plan: PaymentAllocationPlan) {
     const occurred = new Date(year, month, isCurrentMonth ? today.getDate() : 1, 12, 0, 0, 0)
+    const inputs = plan.allocations
+      .filter((allocation) => allocation.allocatedAmount > 0)
+      .map((allocation) => ({
+        type: 'bill' as const,
+        amount: allocation.allocatedAmount,
+        category: 'Credit card payment',
+        description: `Allocated payment to ${allocation.cardName}`,
+        occurredAt: occurred.toISOString(),
+        creditCardId: allocation.cardId,
+        creditCardPayment: true as const,
+      }))
     await runSaved(async () => {
-      for (const allocation of plan.allocations) {
-        if (allocation.allocatedAmount <= 0) continue
-        await add({
-          type: 'bill',
-          amount: allocation.allocatedAmount,
-          category: 'Credit card payment',
-          description: `Allocated payment to ${allocation.cardName}`,
-          occurredAt: occurred.toISOString(),
-          creditCardId: allocation.cardId,
-          creditCardPayment: true,
-        })
-      }
+      if (inputs.length > 0) await addBatch(inputs)
     })
   }
 
@@ -625,6 +622,10 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
             Ledger
           </h1>
           <span className="topbar-email">{user.email ?? 'Signed in'}</span>
+          {hasPendingWrites && <span className="sync-chip">Saving…</span>}
+          {!hasPendingWrites && txFromCache && !txLoading && (
+            <span className="sync-chip">On this device</span>
+          )}
         </div>
         <div className="topbar-actions">
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -654,18 +655,11 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
         </div>
       </header>
 
-      {saving && (
-        <div className="save-progress" role="status" aria-live="polite">
-          <span className="save-progress-bar" />
-          <span className="visually-hidden">Saving changes…</span>
-        </div>
-      )}
-
       {pendingUndo && (
         <UndoToast pending={pendingUndo} onUndo={(p) => void handleUndo(p)} onDismiss={dismissUndo} />
       )}
 
-      <main className="main" aria-busy={dataLoading || saving}>
+      <main className="main" aria-busy={dataLoading || hasPendingWrites}>
         <MonthSelector
           year={year}
           month={month}

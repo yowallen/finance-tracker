@@ -29,6 +29,18 @@ input[type='time'] {
   text-align: left;
 }
 
+.sync-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+
 .amount,
 .stat-value,
 .tx-amount {

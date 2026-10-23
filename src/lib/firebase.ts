@@ -54,10 +54,40 @@ export function getFirestoreClient(): Promise<{
       )
     }
 
-    firestoreClient = import('firebase/firestore').then((fs) => ({
-      fs,
-      db: fs.getFirestore(app),
-    }))
+    firestoreClient = import('firebase/firestore').then((fs) => {
+      try {
+        return {
+          fs,
+          db: fs.initializeFirestore(app, {
+            localCache: fs.persistentLocalCache({
+              tabManager: fs.persistentMultipleTabManager(),
+            }),
+          }),
+        }
+      } catch (error) {
+        console.warn('Firestore persistent cache is unavailable. Using memory.', error)
+        return {
+          fs,
+          db: fs.initializeFirestore(app, {
+            localCache: fs.memoryLocalCache(),
+          }),
+        }
+      }
+    })
   }
   return firestoreClient
+}
+
+/** Drop the on-device copy after sign-out. Safe to call when Firestore was never opened. */
+export async function clearFirestoreCache(): Promise<void> {
+  const client = firestoreClient
+  firestoreClient = null
+  if (!client) return
+  try {
+    const { fs, db } = await client
+    await fs.terminate(db)
+    await fs.clearIndexedDbPersistence(db)
+  } catch {
+    // Another tab may still hold the cache. The next sign-in opens it again.
+  }
 }

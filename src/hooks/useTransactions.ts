@@ -16,6 +16,8 @@ export function useTransactions(userId: string | undefined, year: number, month:
   const [all, setAll] = useState<Transaction[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [fromCache, setFromCache] = useState(true)
+  const [hasPendingWrites, setHasPendingWrites] = useState(false)
 
   useEffect(() => {
     if (!userId) {
@@ -24,10 +26,12 @@ export function useTransactions(userId: string | undefined, year: number, month:
 
     const unsubscribe = subscribeTransactions(
       userId,
-      (transactions) => {
+      (transactions, meta) => {
         setAll(transactions)
         setLoading(false)
         setError(null)
+        setFromCache(meta?.fromCache ?? false)
+        setHasPendingWrites(meta?.hasPendingWrites ?? false)
       },
       (err) => {
         setError(err.message)
@@ -82,6 +86,8 @@ export function useTransactions(userId: string | undefined, year: number, month:
     summary,
     existingImportKeys,
     loading: userId ? loading : false,
+    fromCache,
+    hasPendingWrites,
     error,
     add,
     addBatch,
