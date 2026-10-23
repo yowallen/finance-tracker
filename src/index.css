@@ -1,3 +1,24 @@
+@import './fonts/faces.css';
+
+/* Arial metrics adjusted toward Poppins/Montserrat so the swap moves less. */
+@font-face {
+  font-family: 'Poppins Fallback';
+  src: local('Arial');
+  size-adjust: 112%;
+  ascent-override: 93%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Montserrat Fallback';
+  src: local('Arial');
+  size-adjust: 108%;
+  ascent-override: 95%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
 /* Material Design 3–inspired tokens (seed: teal) */
 :root,
 html[data-theme='light'] {
@@ -65,8 +86,8 @@ html[data-theme='light'] {
   --radius-sm: 12px;
   --radius-xs: 8px;
   --radius-lg: 20px;
-  --sans: 'Poppins', system-ui, sans-serif;
-  --display: 'Montserrat', system-ui, sans-serif;
+  --sans: 'Poppins', 'Poppins Fallback', system-ui, sans-serif;
+  --display: 'Montserrat', 'Montserrat Fallback', system-ui, sans-serif;
 }
 
 html[data-theme='dark'] {

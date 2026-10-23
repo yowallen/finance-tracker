@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -19,17 +21,14 @@ import {
   ChevronDown,
   Banknote,
 } from 'lucide-react'
-import {
-  CardCashSheet,
-  type CashAdvanceRequest,
-  type CreditToCashRequest,
-  type InstallmentPurchaseRequest,
+import type {
+  CashAdvanceRequest,
+  CreditToCashRequest,
+  InstallmentPurchaseRequest,
 } from './CardCashSheet'
 import { MoneyInput } from './MoneyInput'
-import { CreditCardForm } from './CreditCardForm'
 import { CreditLimitBar } from './CreditLimitBar'
 import { LoadingState } from './LoadingState'
-import { InterestProjection as InterestProjectionComponent } from './InterestProjection'
 import { UtilizationChart } from './UtilizationChart'
 import { formatDate, formatMoney } from '../lib/format'
 import { computePointsForTransaction, computeStatementPeriod, getCurrentCashbackForTransaction, getNextBillingCycleBalance, groupCreditCards, summarizeCardCashback, syncSharedLimitMembership } from '../services/creditCards'
@@ -44,6 +43,10 @@ import type {
   InterestProjection,
   UtilizationHistory,
 } from '../types/creditCard'
+
+const CardCashSheet = lazy(() => import('./CardCashSheet').then((mod) => ({ default: mod.CardCashSheet })))
+const CreditCardForm = lazy(() => import('./CreditCardForm').then((mod) => ({ default: mod.CreditCardForm })))
+const InterestProjectionComponent = lazy(() => import('./InterestProjection').then((mod) => ({ default: mod.InterestProjection })))
 
 interface CreditCardsProps {
   cards: CreditCard[]
@@ -434,13 +437,15 @@ export function CreditCards({
       )}
 
       {showForm && (
-        <CreditCardForm
-          key={editing?.id ?? 'new'}
-          editing={editing}
-          otherCards={cards}
-          onSubmit={handleSubmit}
-          onCancelEdit={closeForm}
-        />
+        <Suspense fallback={<LoadingState variant="section" label="Loading card form…" />}>
+          <CreditCardForm
+            key={editing?.id ?? 'new'}
+            editing={editing}
+            otherCards={cards}
+            onSubmit={handleSubmit}
+            onCancelEdit={closeForm}
+          />
+        </Suspense>
       )}
 
       <div className="cc-list-section">
@@ -883,23 +888,27 @@ export function CreditCards({
         const statement = statementByCardId.get(cashCardId)
         if (!pool || !statement) return null
         return (
-          <CardCashSheet
-            card={pool.primary}
-            members={pool.cards.filter((member) => member.active && supportsBpiCashFeatures(member))}
-            statement={statement}
-            onClose={() => setCashCardId(null)}
-            onCreditToCash={handleCreditToCash}
-            onCashAdvance={handleCashAdvance}
-            onInstallmentPurchase={handleInstallmentPurchase}
-          />
+          <Suspense fallback={null}>
+            <CardCashSheet
+              card={pool.primary}
+              members={pool.cards.filter((member) => member.active && supportsBpiCashFeatures(member))}
+              statement={statement}
+              onClose={() => setCashCardId(null)}
+              onCreditToCash={handleCreditToCash}
+              onCashAdvance={handleCashAdvance}
+              onInstallmentPurchase={handleInstallmentPurchase}
+            />
+          </Suspense>
         )
       })()}
 
       {projectionCardId && projectionByCardId.has(projectionCardId) && (
-        <InterestProjectionComponent
-          projection={projectionByCardId.get(projectionCardId)!}
-          onClose={closeProjection}
-        />
+        <Suspense fallback={null}>
+          <InterestProjectionComponent
+            projection={projectionByCardId.get(projectionCardId)!}
+            onClose={closeProjection}
+          />
+        </Suspense>
       )}
 
       {isRedeemOpen && redeemCard && redeemStatement && (

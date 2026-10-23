@@ -1,8 +1,9 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { AuthForm } from './components/AuthForm'
 import { LoadingState } from './components/LoadingState'
 import { useAuth } from './hooks/useAuth'
 import { useTheme } from './hooks/useTheme'
+import { getFirestoreClient } from './lib/firebase'
 import './App.css'
 
 // The whole signed-in tree (Firestore data layer included) loads on demand,
@@ -12,6 +13,12 @@ const LedgerApp = lazy(() => import('./components/LedgerApp'))
 function App() {
   const { user, loading: authLoading, error: authError, signIn, signUp, resetPassword, logOut } = useAuth()
   const { theme, toggleTheme } = useTheme()
+
+  useEffect(() => {
+    if (!user) return
+    // Start the Firestore SDK while the signed-in chunk is still downloading.
+    void getFirestoreClient().catch(() => undefined)
+  }, [user])
 
   if (authLoading) {
     return (

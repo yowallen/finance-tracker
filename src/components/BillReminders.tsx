@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SubmitEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Bell, Check, CreditCard as CreditCardIcon, Plus, WalletCards, X, Pencil, Trash2 } from 'lucide-react'
 import { formatMoney, formatYearMonth, monthLabel, toMonthInputValue } from '../lib/format'
 import { formatMoneyInput } from '../lib/moneyInput'
@@ -17,8 +17,9 @@ import type {
 import type { CreditCard } from '../types/creditCard'
 import type { CreditCardStatement, PaymentAllocationPlan } from '../types/creditCard'
 import { PH_BILLER_PRESETS, type PhBillerPreset } from '../data/phBillerPresets'
-import { PaymentAllocation } from './PaymentAllocation'
 import { LoadingState } from './LoadingState'
+
+const PaymentAllocation = lazy(() => import('./PaymentAllocation').then((mod) => ({ default: mod.PaymentAllocation })))
 
 interface BillRemindersProps {
   year: number
@@ -583,11 +584,13 @@ export function BillReminders({
       )}
 
       {dueCreditCardCount > 1 && (
-        <PaymentAllocation
-          cards={creditCards}
-          statements={statements}
-          onApply={onApplyAllocation}
-        />
+        <Suspense fallback={null}>
+          <PaymentAllocation
+            cards={creditCards}
+            statements={statements}
+            onApply={onApplyAllocation}
+          />
+        </Suspense>
       )}
 
       {loading ? (

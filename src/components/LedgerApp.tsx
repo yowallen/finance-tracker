@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BookMarked, Compass, LogOut } from 'lucide-react'
 import type { User } from 'firebase/auth'
-import { CsvImportSheet } from './CsvImportSheet'
 import { PaluwaganSection } from './Paluwagan'
 import { AnalyticsSection } from './AnalyticsSection'
 import { BillReminders } from './BillReminders'
@@ -10,7 +9,6 @@ import { FinanceCalendar } from './FinanceCalendar'
 import { LoadingState } from './LoadingState'
 import { MobileBottomNav } from './MobileBottomNav'
 import { MonthSelector } from './MonthSelector'
-import { PaydayBudget } from './PaydayBudget'
 import { usePaydayBudget } from '../hooks/usePaydayBudget'
 import { usePaluwagan } from '../hooks/usePaluwagan'
 import { MonthSummary } from './MonthSummary'
@@ -56,6 +54,9 @@ import { isFeatureEnabled } from '../lib/featureFlags'
 import { billToInput, cardToInput, goalToInput, installmentToInput, txToInput } from '../lib/inputMappers'
 import { scrollToSection } from '../lib/scrollToSection'
 import { hasSeenTutorial } from '../lib/tutorial'
+
+const CsvImportSheet = lazy(() => import('./CsvImportSheet').then((mod) => ({ default: mod.CsvImportSheet })))
+const PaydayBudget = lazy(() => import('./PaydayBudget').then((mod) => ({ default: mod.PaydayBudget })))
 
 /** Heading id to refocus after an Undo restores a deleted item. */
 const UNDO_FOCUS_TARGET: Record<UndoResource, string> = {
@@ -722,11 +723,13 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
             />
 
             {paydayBudgetEnabled && (
-              <PaydayBudget
-                settings={paydaySettings}
-                periods={paydayPeriods}
-                onSave={savePayday}
-              />
+              <Suspense fallback={<LoadingState variant="section" label="Loading payday budget…" />}>
+                <PaydayBudget
+                  settings={paydaySettings}
+                  periods={paydayPeriods}
+                  onSave={savePayday}
+                />
+              </Suspense>
             )}
 
             {showSafeSpendChip && activePayday && (
@@ -905,12 +908,16 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               />
             </TransactionSheet>
 
-            <CsvImportSheet
-              open={csvImportOpen}
-              existingImportKeys={existingImportKeys}
-              onClose={() => setCsvImportOpen(false)}
-              onImport={addBatch}
-            />
+            {csvImportOpen && (
+              <Suspense fallback={null}>
+                <CsvImportSheet
+                  open={csvImportOpen}
+                  existingImportKeys={existingImportKeys}
+                  onClose={() => setCsvImportOpen(false)}
+                  onImport={addBatch}
+                />
+              </Suspense>
+            )}
 
             <MobileBottomNav
               onGoOverview={() => scrollToSection('overview')}
