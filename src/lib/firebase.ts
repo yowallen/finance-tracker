@@ -31,7 +31,6 @@ if (!hasRequiredConfig) {
 // is loaded on demand so it stays out of the initial bundle.
 export const app = hasRequiredConfig ? initializeApp(firebaseConfig) : null
 export const auth = app ? getAuth(app) : null
-export const isFirebaseConfigured = hasRequiredConfig
 
 type FirestoreModule = typeof import('firebase/firestore')
 

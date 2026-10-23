@@ -179,5 +179,3 @@ export function useCreditCards(
     remove,
   }
 }
-
-export type UseCreditCardsReturn = ReturnType<typeof useCreditCards>

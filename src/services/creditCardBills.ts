@@ -462,33 +462,3 @@ export function upcomingInstallmentReminders(
   return reminders
 }
 
-/**
- * Create a transaction input for paying a credit card bill.
- */
-export function createCreditCardPaymentTransaction(
-  ccBill: CreditCardPaymentBill,
-  year: number,
-  month: number,
-  day?: number,
-): {
-  type: 'bill'
-  amount: number
-  category: string
-  description: string
-  occurredAt: string
-  creditCardId: string
-  creditCardPayment: true
-} {
-  const paymentDay = day ?? new Date().getDate()
-  const occurred = new Date(year, month, paymentDay, 12, 0, 0, 0)
-
-  return {
-    type: 'bill',
-    amount: ccBill.amount,
-    category: ccBill.category,
-    description: `Payment to ${ccBill.cardName} •••• ${ccBill.lastFour}`,
-    occurredAt: occurred.toISOString(),
-    creditCardId: ccBill.cardId,
-    creditCardPayment: true,
-  }
-}

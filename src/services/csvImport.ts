@@ -143,8 +143,8 @@ export function parseImportDate(raw: string): string | null {
 
   const slash = text.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/)
   if (slash) {
-    let a = Number(slash[1])
-    let b = Number(slash[2])
+    const a = Number(slash[1])
+    const b = Number(slash[2])
     let year = Number(slash[3])
     if (year < 100) year += 2000
     // Prefer DD/MM when day > 12; otherwise assume MM/DD (bank exports vary).
@@ -231,12 +231,11 @@ function rowFromCells(
   const descRaw = cells[map.description] ?? ''
   const typeRaw = map.type !== undefined ? cells[map.type] : undefined
 
-  let amount: number | null = null
   if (debitIdx !== undefined && creditIdx !== undefined) {
     const debit = parseAmount(cells[debitIdx] ?? '')
     const credit = parseAmount(cells[creditIdx] ?? '')
     if (credit !== null && credit !== 0) {
-      amount = Math.abs(credit)
+      const amount = Math.abs(credit)
       const occurredAt = parseImportDate(dateRaw)
       if (!occurredAt || !descRaw.trim()) return null
       const input: TransactionInput = {
@@ -250,7 +249,7 @@ function rowFromCells(
       return { input, rawLine: lineNumber, profile }
     }
     if (debit !== null && debit !== 0) {
-      amount = Math.abs(debit)
+      const amount = Math.abs(debit)
       const occurredAt = parseImportDate(dateRaw)
       if (!occurredAt || !descRaw.trim()) return null
       const input: TransactionInput = {
@@ -266,7 +265,7 @@ function rowFromCells(
     return null
   }
 
-  amount = parseAmount(cells[map.amount] ?? '')
+  const amount = parseAmount(cells[map.amount] ?? '')
   if (amount === null) return null
   const occurredAt = parseImportDate(dateRaw)
   if (!occurredAt || !descRaw.trim()) return null

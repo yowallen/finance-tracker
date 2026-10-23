@@ -15,8 +15,6 @@ export function usePaluwagan(userId: string | undefined, enabled = true) {
 
   useEffect(() => {
     if (!enabled || !userId) {
-      setItems([])
-      setLoading(false)
       return undefined
     }
 

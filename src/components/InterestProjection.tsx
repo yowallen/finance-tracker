@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { formatMoney } from '../lib/format'
 import { MoneyInput } from './MoneyInput'
+import { toCsv } from '../lib/csv'
 import { projectInterest } from '../services/creditCards'
 import type { InterestProjection } from '../types/creditCard'
 
@@ -430,7 +431,7 @@ export function InterestProjection({ projection, onClose }: InterestProjectionPr
                       formatMoney(p.payment - p.interestCharged),
                       formatMoney(p.endingBalance),
                     ])
-                    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n')
+                    const csv = toCsv([headers, ...rows])
                     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
                     const link = document.createElement('a')
                     link.href = URL.createObjectURL(blob)

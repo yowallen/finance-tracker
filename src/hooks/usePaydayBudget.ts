@@ -7,7 +7,7 @@ import {
 } from '../services/paydayBudget'
 import type { BillReminder } from '../types/recurringBill'
 import type { Transaction } from '../types/transaction'
-import { DEFAULT_PAYDAY_SETTINGS, type PaydayPeriodSummary, type PaydaySettings } from '../types/paydayBudget'
+import { DEFAULT_PAYDAY_SETTINGS, type PaydaySettings } from '../types/paydayBudget'
 
 export function usePaydayBudget(
   userId: string | undefined,
@@ -23,7 +23,6 @@ export function usePaydayBudget(
 
   useEffect(() => {
     if (!enabled || !userId) {
-      setLoading(false)
       return undefined
     }
     const unsubscribe = subscribePaydaySettings(
@@ -69,5 +68,3 @@ export function usePaydayBudget(
     save,
   }
 }
-
-export type { PaydayPeriodSummary }

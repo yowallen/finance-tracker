@@ -199,7 +199,7 @@ function normalizePointsRules(value: unknown): PointsRule[] | undefined {
   return rules.length > 0 ? rules : undefined
 }
 
-function mapDoc(
+export function mapDoc(
   id: string,
   data: Record<string, unknown>,
   timestampCtor: typeof Timestamp,
@@ -688,19 +688,6 @@ export async function syncSharedLimitMembership(
 export async function deleteCreditCard(id: string): Promise<void> {
   const { fs, db } = await getFirestoreClient()
   await fs.deleteDoc(fs.doc(db, COLLECTION, id))
-}
-
-export async function getCreditCardById(
-  userId: string,
-  cardId: string,
-): Promise<CreditCard | null> {
-  const { fs, db } = await getFirestoreClient()
-  const snap = await fs.getDoc(fs.doc(db, COLLECTION, cardId))
-  if (!snap.exists()) return null
-
-  const mapped = mapDoc(snap.id, snap.data(), fs.Timestamp)
-  if (!mapped || mapped.userId !== userId) return null
-  return mapped
 }
 
 /**
@@ -1588,24 +1575,6 @@ function computePreviousBalance(
 }
 
 /**
- * Build statement history for a card.
- */
-export function buildStatementHistory(
-  card: CreditCard,
-  allTransactions: Transaction[],
-  endYear: number,
-  endMonth: number,
-  monthsBack = 11,
-): CreditCardStatement[] {
-  const rows: CreditCardStatement[] = []
-  for (let i = monthsBack; i >= 0; i -= 1) {
-    const d = new Date(endYear, endMonth - i, 1)
-    rows.push(computeStatement(card, allTransactions, d.getFullYear(), d.getMonth()))
-  }
-  return rows
-}
-
-/**
  * Compute total outstanding balance across all cards.
  */
 export function computeTotalOutstanding(
@@ -1815,10 +1784,6 @@ export function getNextDueStatement(
   return next
 }
 
-export function formatLastFour(lastFour: string): string {
-  return `•••• ${lastFour}`
-}
-
 /**
  * Get daily and monthly interest rates from APR.
  * APR is a percentage (e.g., 3.5 for 3.5%)
@@ -1911,6 +1876,7 @@ export function projectInterest(
   currentBalance: number,
   monthsToProject: number = 24,
   fixedPayment?: number,
+  asOf: Date = new Date(),
 ): InterestProjection {
   const apr = card.apr ?? 0
   if (apr <= 0 || currentBalance <= 0) {
@@ -1955,7 +1921,7 @@ export function projectInterest(
 
     projectedMinPay.push({
       month,
-      year: new Date().getFullYear() + Math.floor((new Date().getMonth() + month) / 12),
+      year: asOf.getFullYear() + Math.floor((asOf.getMonth() + month) / 12),
       startingBalance: balanceMinPay,
       interestCharged: interest,
       payment,
@@ -1989,7 +1955,7 @@ export function projectInterest(
 
     projectedFixedPay.push({
       month,
-      year: new Date().getFullYear() + Math.floor((new Date().getMonth() + month) / 12),
+      year: asOf.getFullYear() + Math.floor((asOf.getMonth() + month) / 12),
       startingBalance: balanceFixedPay,
       interestCharged: interest,
       payment,

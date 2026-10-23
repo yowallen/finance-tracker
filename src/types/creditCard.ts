@@ -15,33 +15,6 @@ export interface PointsRule {
   categories: string[]
 }
 
-export function parseCashbackRules(input: string): CashbackRule[] {
-  if (!input.trim()) return []
-
-  const rules: CashbackRule[] = []
-
-  for (const part of input.split(/[,;\n]/)) {
-    const trimmed = part.trim()
-    if (!trimmed) continue
-
-    const match = trimmed.match(/^(.+?)(?:\s*[:=]\s*|\s+)(\d+(?:\.\d+)?)\s*%?$/i)
-    if (!match) continue
-
-    const category = match[1].trim()
-    const rate = Number.parseFloat(match[2])
-    if (!category || Number.isNaN(rate) || rate < 0 || rate > 100) continue
-
-    rules.push({
-      id: category.toLowerCase().replace(/\s+/g, '-'),
-      label: category,
-      rate,
-      categories: [category],
-    })
-  }
-
-  return rules
-}
-
 export type CardIssuer = 'bpi' | 'eastwest' | 'metrobank' | 'unionbank'
 
 export interface CreditCard {

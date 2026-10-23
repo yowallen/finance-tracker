@@ -199,10 +199,6 @@ export function buildInstallmentCharges(plans: CardInstallment[], cards: CreditC
   return charges
 }
 
-export function isInstallmentCharge(tx: Pick<Transaction, 'installmentNumber'>): boolean {
-  return typeof tx.installmentNumber === 'number'
-}
-
 /** A service fee saved as its own card charge. The first installment now includes that fee. */
 export function isPostedInstallmentFee(
   tx: Pick<Transaction, 'category' | 'creditCardId' | 'installmentPlanId' | 'installmentNumber'>,
@@ -384,12 +380,6 @@ export async function createCardInstallment(
   }
   const ref = await fs.addDoc(fs.collection(db, COLLECTION), payload)
   return ref.id
-}
-
-export async function updateCardInstallment(id: string, input: CardInstallmentInput): Promise<void> {
-  validateCardInstallmentInput(input)
-  const { fs, db } = await getFirestoreClient()
-  await fs.updateDoc(fs.doc(db, COLLECTION, id), toPayload(input))
 }
 
 export async function deleteCardInstallment(id: string): Promise<void> {

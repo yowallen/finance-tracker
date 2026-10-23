@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  X,
   WalletCards,
   BarChart2,
   TrendingUp,
@@ -206,7 +207,7 @@ export function CreditCards({
   function toggleHistory(cardId: string) {
     setHistoryExpandedByCardId((current) => ({
       ...current,
-      [cardId]: !(current[cardId] ?? true),
+      [cardId]: !(current[cardId] ?? false),
     }))
   }
 
@@ -921,7 +922,7 @@ export function CreditCards({
                 onClick={closeRedeemDialog}
                 aria-label="Close cashback redemption"
               >
-                <Trash2 aria-hidden="true" />
+                <X aria-hidden="true" />
               </button>
             </div>
 

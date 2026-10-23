@@ -24,7 +24,7 @@ type SortField = 'date' | 'amount' | 'type' | 'category'
 type SortDirection = 'asc' | 'desc'
 
 /** Newest rows kept on the ledger. The rest open in the history panel. */
-export const TRANSACTION_PREVIEW_COUNT = 6
+const TRANSACTION_PREVIEW_COUNT = 6
 
 interface TransactionListProps {
   transactions: Transaction[]

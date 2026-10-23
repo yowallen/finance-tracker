@@ -16,7 +16,7 @@ import { usePaluwagan } from '../hooks/usePaluwagan'
 import { MonthSummary } from './MonthSummary'
 import { QuickActions } from './QuickActions'
 import { SavingsGoals } from './SavingsGoals'
-import { SectionTutorial, hasSeenTutorial } from './SectionTutorial'
+import { SectionTutorial } from './SectionTutorial'
 import { ThemeToggle } from './ThemeToggle'
 import { TransactionForm } from './TransactionForm'
 import { TransactionHistoryPanel } from './TransactionHistoryPanel'
@@ -40,19 +40,22 @@ import {
   computeMonthlySpendingStats,
   reconcileTransactionCashbackValues,
 } from '../services/transactions'
-import type { BillReminder, RecurringBill, RecurringBillInput } from '../types/recurringBill'
-import type { CreditCard, CreditCardInput, PaymentAllocationPlan } from '../types/creditCard'
-import type { CardInstallment, CardInstallmentInput } from '../types/cardInstallment'
+import type { BillReminder, RecurringBill } from '../types/recurringBill'
+import type { CreditCard, PaymentAllocationPlan } from '../types/creditCard'
+import type { CardInstallment } from '../types/cardInstallment'
 import { installmentLabel } from '../types/cardInstallment'
 import { isPostedInstallmentFee } from '../services/cardInstallments'
 import type { CashAdvanceRequest, CreditToCashRequest, InstallmentPurchaseRequest } from './CardCashSheet'
 import { useCardInstallments } from '../hooks/useCardInstallments'
-import type { SavingsGoal, SavingsGoalInput } from '../types/savingsGoal'
+import type { SavingsGoal } from '../types/savingsGoal'
 import type { ThemeMode } from '../lib/theme'
 import type { Transaction, TransactionInput } from '../types/transaction'
+import { useToday } from '../hooks/useToday'
 import { dateInputToIso, formatMoney } from '../lib/format'
 import { isFeatureEnabled } from '../lib/featureFlags'
+import { billToInput, cardToInput, goalToInput, installmentToInput, txToInput } from '../lib/inputMappers'
 import { scrollToSection } from '../lib/scrollToSection'
+import { hasSeenTutorial } from '../lib/tutorial'
 
 /** Heading id to refocus after an Undo restores a deleted item. */
 const UNDO_FOCUS_TARGET: Record<UndoResource, string> = {
@@ -68,65 +71,6 @@ interface LedgerAppProps {
   theme: ThemeMode
   onToggleTheme: () => void
   onLogOut: () => void
-}
-
-function billToInput(bill: RecurringBill): RecurringBillInput {
-  return {
-    name: bill.name,
-    amount: bill.amount,
-    category: bill.category,
-    dueDay: bill.dueDay,
-    startsOn: bill.startsOn,
-    durationValue: bill.durationValue,
-    durationUnit: bill.durationUnit,
-    notes: bill.notes,
-    active: bill.active,
-  }
-}
-
-function goalToInput(goal: SavingsGoal): SavingsGoalInput {
-  return {
-    name: goal.name,
-    targetAmount: goal.targetAmount,
-    notes: goal.notes,
-    imageDataUrl: goal.imageDataUrl,
-  }
-}
-
-function txToInput(tx: Transaction): TransactionInput {
-  return {
-    type: tx.type,
-    amount: tx.amount,
-    category: tx.category,
-    description: tx.description,
-    occurredAt: tx.occurredAt,
-    ...(tx.recurringBillId ? { recurringBillId: tx.recurringBillId } : {}),
-    ...(tx.creditCardId ? { creditCardId: tx.creditCardId } : {}),
-    ...(typeof tx.cashbackEarned === 'number' ? { cashbackEarned: tx.cashbackEarned } : {}),
-    ...(tx.creditCardPayment ? { creditCardPayment: true } : {}),
-    ...(tx.cashbackCredit ? { cashbackCredit: true } : {}),
-    ...(typeof tx.isAnnualFee === 'boolean' ? { isAnnualFee: tx.isAnnualFee } : {}),
-    ...(tx.cashAdvance ? { cashAdvance: true } : {}),
-    ...(typeof tx.cashAdvanceMonthlyRate === 'number' ? { cashAdvanceMonthlyRate: tx.cashAdvanceMonthlyRate } : {}),
-    ...(tx.installmentPlanId ? { installmentPlanId: tx.installmentPlanId } : {}),
-    ...(tx.installmentPurchase ? { installmentPurchase: true } : {}),
-    ...(tx.savingsDirection ? { savingsDirection: tx.savingsDirection } : {}),
-  }
-}
-
-function installmentToInput(plan: CardInstallment): CardInstallmentInput {
-  return {
-    cardId: plan.cardId,
-    ...(plan.kind ? { kind: plan.kind } : {}),
-    creditLine: plan.creditLine,
-    ...(plan.madnessPrincipal !== undefined ? { madnessPrincipal: plan.madnessPrincipal } : {}),
-    principal: plan.principal,
-    monthlyAddOnRate: plan.monthlyAddOnRate,
-    termMonths: plan.termMonths,
-    bookedOn: plan.bookedOn,
-    ...(plan.processingFee !== undefined ? { processingFee: plan.processingFee } : {}),
-    ...(plan.notes ? { notes: plan.notes } : {}),
-  }
 }
 
 function formatAttentionDue(date: Date): string {
@@ -157,50 +101,21 @@ function reminderStatusLabel(reminder: BillReminder): string {
   }
 }
 
-function cardToInput(card: CreditCard): CreditCardInput {
-  return {
-    name: card.name,
-    lastFour: card.lastFour,
-    limit: card.limit,
-    statementDay: card.statementDay,
-    dueDay: card.dueDay,
-    dueDayOffset: card.dueDayOffset,
-    color: card.color,
-    active: card.active,
-    apr: card.apr,
-    interestCalculationMethod: card.interestCalculationMethod,
-    gracePeriodDays: card.gracePeriodDays,
-    minimumPaymentOverride: card.minimumPaymentOverride,
-    madnessLimit: card.madnessLimit,
-    madnessUsed: card.madnessUsed,
-    rewardName: card.rewardName,
-    rewardType: card.rewardType,
-    pointsPerSpend: card.pointsPerSpend,
-    pointsSpendIncrement: card.pointsSpendIncrement,
-    pointsRules: card.pointsRules,
-    rewardDescription: card.rewardDescription,
-    cashbackCap: card.cashbackCap,
-    cashbackYearlyCap: card.cashbackYearlyCap,
-    cashbackUsesFullThousandBlocks: card.cashbackUsesFullThousandBlocks,
-    cashbackStartingBalance: card.cashbackStartingBalance,
-    cashbackRedeemed: card.cashbackRedeemed,
-    cashbackMinSpend: card.cashbackMinSpend,
-    cashbackRules: card.cashbackRules,
-  }
-}
-
 function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppProps>) {
-  const now = useMemo(() => new Date(), [])
-  const [year, setYear] = useState(now.getFullYear())
-  const [month, setMonth] = useState(now.getMonth())
-  const isCurrentMonth = year === now.getFullYear() && month === now.getMonth()
+  const today = useToday()
+  const [pinnedMonth, setPinnedMonth] = useState<{ year: number; month: number } | null>(null)
+  const year = pinnedMonth?.year ?? today.getFullYear()
+  const month = pinnedMonth?.month ?? today.getMonth()
+  const isCurrentMonth = year === today.getFullYear() && month === today.getMonth()
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [csvImportOpen, setCsvImportOpen] = useState(false)
-  const [tourOpen, setTourOpen] = useState(false)
+  const [manualTour, setManualTour] = useState(false)
+  const [autoTourClosed, setAutoTourClosed] = useState(false)
   const [tourSession, setTourSession] = useState(0)
   const [saving, setSaving] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null)
   const undoIdRef = useRef(0)
 
@@ -300,16 +215,17 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
     && cards.length === 0
     && savingsJourney.stops.length === 0
     && savingsJourney.savedAmount === 0
+  const tourOpen = manualTour || (isFreshAccount && !autoTourClosed && !hasSeenTutorial(userId))
 
   function openTour() {
     setTourSession((session) => session + 1)
-    setTourOpen(true)
+    setManualTour(true)
   }
 
-  useEffect(() => {
-    if (!isFreshAccount || hasSeenTutorial(userId)) return
-    setTourOpen(true)
-  }, [isFreshAccount, userId])
+  function closeTour() {
+    setManualTour(false)
+    setAutoTourClosed(true)
+  }
 
   useEffect(() => {
     if (!userId || dataLoading || cards.length === 0 || transactions.length === 0) {
@@ -358,7 +274,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
         allTransactions,
         year,
         month,
-        now.getDate(),
+        today.getDate(),
         ccPaymentBills,
       ),
       monthNet: computeMonthNetThroughDay(
@@ -366,11 +282,11 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
         allTransactions,
         year,
         month,
-        now.getDate(),
+        today.getDate(),
         ccPaymentBills,
       ),
     }
-  }, [bills, allTransactions, ccPaymentBills, year, month, isCurrentMonth, now])
+  }, [bills, allTransactions, ccPaymentBills, year, month, isCurrentMonth, today])
 
   const outlookRows = useMemo(
     () => buildBalanceOutlook(bills, allTransactions, year, month, 11, ccPaymentBills),
@@ -400,13 +316,23 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
 
   function shiftMonth(delta: number) {
     const d = new Date(year, month + delta, 1)
-    setYear(d.getFullYear())
-    setMonth(d.getMonth())
+    setPinnedMonth({ year: d.getFullYear(), month: d.getMonth() })
   }
 
   function selectMonth(nextYear: number, nextMonth: number) {
-    setYear(nextYear)
-    setMonth(nextMonth)
+    setPinnedMonth({ year: nextYear, month: nextMonth })
+  }
+
+  async function runSaved(work: () => Promise<void>) {
+    setSaving(true)
+    setActionError(null)
+    try {
+      await work()
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not save that change.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   /** Stage an Undo offer for a just-applied destructive action. */
@@ -463,24 +389,20 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
   }
 
   async function handleSubmit(input: TransactionInput) {
-    setSaving(true)
-    try {
+    await runSaved(async () => {
       if (editing) {
         await update(editing.id, input)
       } else {
         await add(input)
       }
       closeTransactionSheet()
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   async function handleDelete(id: string) {
     const target = allTransactions.find((tx) => tx.id === id)
     if (editing?.id === id) closeTransactionSheet()
-    setSaving(true)
-    try {
+    await runSaved(async () => {
       await remove(id)
       if (target) {
         const label = target.description.trim() || target.category
@@ -488,33 +410,25 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
           await add(txToInput(target))
         })
       }
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   async function handleRemoveBill(bill: RecurringBill) {
-    setSaving(true)
-    try {
+    await runSaved(async () => {
       await removeBill(bill.id)
       stageUndo(`Removed “${bill.name}” reminder`, 'bill', async () => {
         await addBill(billToInput(bill))
       })
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   async function handleRemoveGoal(goal: SavingsGoal) {
-    setSaving(true)
-    try {
+    await runSaved(async () => {
       await removeGoal(goal.id)
       stageUndo(`Removed “${goal.name}” from the track`, 'goal', async () => {
         await addGoal(goalToInput(goal))
       })
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   async function handleMarkPaid(
@@ -522,7 +436,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
     paymentCreditCardId?: string,
     amount?: number,
   ) {
-    const day = isCurrentMonth ? now.getDate() : reminder.dueDate.getDate()
+    const day = isCurrentMonth ? today.getDate() : reminder.dueDate.getDate()
     const occurred = new Date(year, month, day, 12, 0, 0, 0)
 
     // Check if this is a credit card payment bill
@@ -559,25 +473,23 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
       }
     }
 
-    setSaving(true)
-    try {
+    await runSaved(async () => {
       await add(transaction)
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   async function handleRedeemCashback(card: CreditCard, amount: number) {
-    const today = new Date()
     const occurred = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12, 0, 0, 0)
-    await add({
-      type: 'income',
-      amount,
-      category: 'Cashback',
-      description: `Cashback credit to ${card.name} •••• ${card.lastFour}`,
-      occurredAt: occurred.toISOString(),
-      creditCardId: card.id,
-      cashbackCredit: true,
+    await runSaved(async () => {
+      await add({
+        type: 'income',
+        amount,
+        category: 'Cashback',
+        description: `Cashback credit to ${card.name} •••• ${card.lastFour}`,
+        occurredAt: occurred.toISOString(),
+        creditCardId: card.id,
+        cashbackCredit: true,
+      })
     })
   }
 
@@ -585,8 +497,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
     const card = cardById.get(plan.cardId)
     if (!card) throw new Error('This card is no longer available.')
     const occurredAt = dateInputToIso(plan.bookedOn)
-    setSaving(true)
-    try {
+    await runSaved(async () => {
       const planId = await addInstallment(plan)
       if (recordIncome) {
         await add({
@@ -598,17 +509,14 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
           installmentPlanId: planId,
         })
       }
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   async function handleCashAdvance(request: CashAdvanceRequest) {
     const card = cardById.get(request.cardId)
     if (!card) throw new Error('This card is no longer available.')
     const occurredAt = dateInputToIso(request.date)
-    setSaving(true)
-    try {
+    await runSaved(async () => {
       await add({
         type: 'expense',
         amount: request.amount,
@@ -641,16 +549,13 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
           occurredAt,
         })
       }
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   async function handleInstallmentPurchase({ plan, category }: InstallmentPurchaseRequest) {
     const card = cardById.get(plan.cardId)
     if (!card) throw new Error('This card is no longer available.')
-    setSaving(true)
-    try {
+    await runSaved(async () => {
       const planId = await addInstallment(plan)
       await add({
         type: 'expense',
@@ -662,16 +567,13 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
         installmentPlanId: planId,
         installmentPurchase: true,
       })
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   async function handleRemoveInstallment(plan: CardInstallment) {
     const linked = allTransactions.filter((tx) => tx.installmentPlanId === plan.id)
     const label = installmentLabel(plan)
-    setSaving(true)
-    try {
+    await runSaved(async () => {
       await removeInstallment(plan.id)
       for (const tx of linked) {
         await remove(tx.id)
@@ -682,37 +584,34 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
           await add(txToInput(tx))
         }
       })
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   async function handleApplyAllocation(plan: PaymentAllocationPlan) {
-    const occurred = new Date(year, month, isCurrentMonth ? now.getDate() : 1, 12, 0, 0, 0)
-    for (const allocation of plan.allocations) {
-      if (allocation.allocatedAmount <= 0) continue
-      await add({
-        type: 'bill',
-        amount: allocation.allocatedAmount,
-        category: 'Credit card payment',
-        description: `Allocated payment to ${allocation.cardName}`,
-        occurredAt: occurred.toISOString(),
-        creditCardId: allocation.cardId,
-        creditCardPayment: true,
-      })
-    }
+    const occurred = new Date(year, month, isCurrentMonth ? today.getDate() : 1, 12, 0, 0, 0)
+    await runSaved(async () => {
+      for (const allocation of plan.allocations) {
+        if (allocation.allocatedAmount <= 0) continue
+        await add({
+          type: 'bill',
+          amount: allocation.allocatedAmount,
+          category: 'Credit card payment',
+          description: `Allocated payment to ${allocation.cardName}`,
+          occurredAt: occurred.toISOString(),
+          creditCardId: allocation.cardId,
+          creditCardPayment: true,
+        })
+      }
+    })
   }
 
   async function handleRemoveCard(card: CreditCard) {
-    setSaving(true)
-    try {
+    await runSaved(async () => {
       await removeCard(card.id)
       stageUndo(`Removed “${card.name}”`, 'card', async () => {
         await addCard(cardToInput(card), card.id)
       })
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   return (
@@ -847,9 +746,9 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               </button>
             )}
 
-            {txError && (
+            {(txError || actionError) && (
               <p className="banner-error" role="alert">
-                {txError}
+                {actionError ?? txError}
               </p>
             )}
 
@@ -1024,7 +923,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               key={tourSession}
               userId={userId}
               open={tourOpen && !dataLoading}
-              onClose={() => setTourOpen(false)}
+              onClose={closeTour}
             />
           </>
         )}

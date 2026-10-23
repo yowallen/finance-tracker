@@ -1,17 +1,20 @@
 {
-  "homepage": "https://yowallen.github.io/finance-tracker",
   "name": "finance-tracker",
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --pretty false",
     "lint": "eslint .",
+    "test": "vitest run",
     "preview": "vite preview",
     "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist",
-    "publish": "npm run build && npm run deploy"
+    "deploy": "gh-pages -d dist"
   },
   "dependencies": {
     "firebase": "^12.16.0",

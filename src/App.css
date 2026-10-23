@@ -4813,7 +4813,7 @@ html[data-theme='dark'] .undo-toast-undo:hover {
   padding-top: 0;
 }
 
-.btn-small {
+.btn-sm {
   min-height: 2.75rem;
   padding: 0.55rem 0.85rem;
   font-size: 0.84rem;

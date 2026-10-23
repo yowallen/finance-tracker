@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CalendarRange } from 'lucide-react'
 import { formatMoney } from '../lib/format'
 import { MoneyInput } from './MoneyInput'
@@ -21,21 +21,27 @@ function formatDay(date: Date): string {
   return new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric' }).format(date)
 }
 
-export function PaydayBudget({ settings, periods, onSave }: Readonly<PaydayBudgetProps>) {
+export function PaydayBudget(props: Readonly<PaydayBudgetProps>) {
+  const { settings } = props
+  const settingsKey = [
+    settings.schedule,
+    settings.firstDay,
+    settings.secondDay,
+    settings.allowance,
+    settings.rollover,
+    settings.monthlyGross,
+    settings.deMinimisPerPayday,
+  ].join('|')
+  return <PaydayBudgetForm key={settingsKey} {...props} />
+}
+
+function PaydayBudgetForm({ settings, periods, onSave }: Readonly<PaydayBudgetProps>) {
   const [allowance, setAllowance] = useState(String(settings.allowance || ''))
   const [gross, setGross] = useState(String(settings.monthlyGross || ''))
   const [deMinimisInput, setDeMinimisInput] = useState(String(settings.deMinimisPerPayday || ''))
   const [customFirst, setCustomFirst] = useState(String(settings.firstDay))
   const [customSecond, setCustomSecond] = useState(String(settings.secondDay))
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    setAllowance(String(settings.allowance || ''))
-    setGross(String(settings.monthlyGross || ''))
-    setDeMinimisInput(String(settings.deMinimisPerPayday || ''))
-    setCustomFirst(String(settings.firstDay))
-    setCustomSecond(String(settings.secondDay))
-  }, [settings.allowance, settings.monthlyGross, settings.deMinimisPerPayday, settings.firstDay, settings.secondDay])
 
   async function persist(next: PaydaySettings) {
     setError(null)
