@@ -684,12 +684,14 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
             </h2>
           </div>
         )}
-        <MonthSelector
-          year={year}
-          month={month}
-          onPrev={() => shiftMonth(-1)}
-          onNext={() => shiftMonth(1)}
-        />
+        {view !== 'more' && (
+          <MonthSelector
+            year={year}
+            month={month}
+            onPrev={() => shiftMonth(-1)}
+            onNext={() => shiftMonth(1)}
+          />
+        )}
 
         {isFreshAccount && view === 'home' && (
           <section className="first-use-panel" aria-labelledby="first-use-heading">
