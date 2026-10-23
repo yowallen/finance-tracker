@@ -1,5 +1,7 @@
 # UI/UX Redesign Brief
 
+Status: implemented. The app now uses separate Home, Calendar, Bills, Cards, and More views instead of one long page.
+
 ## Verdict
 
 The finance tracker is functionally capable, but its mobile experience currently feels like a desktop dashboard compressed into a narrow viewport. The main issue is not the color palette or individual components; it is information architecture. Too many sections compete for attention in one long scrolling page, while the most frequent actions are not easy to reach.

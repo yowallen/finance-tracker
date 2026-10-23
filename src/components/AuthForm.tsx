@@ -58,7 +58,7 @@ export function AuthForm({
       <div className="auth-theme">
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
       </div>
-      <div className="auth-panel">
+      <main className="auth-panel">
         <p className="brand">
           <BookMarked className="brand-icon" aria-hidden="true" />
           Ledger
@@ -153,7 +153,7 @@ export function AuthForm({
             Back to sign in
           </button>
         )}
-      </div>
+      </main>
     </div>
   )
 }

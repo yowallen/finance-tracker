@@ -235,3 +235,45 @@ h3 {
 #root {
   width: 100%;
 }
+
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: var(--z-toast);
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.skip-link:focus {
+  top: max(0.75rem, env(safe-area-inset-top));
+}
+
+button.tx-main {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.tx-day-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 0.15rem 0.25rem;
+  color: var(--muted);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.quick-date-chips {
+  display: flex;
+  gap: 0.35rem;
+}

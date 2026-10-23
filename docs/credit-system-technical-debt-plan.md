@@ -1,5 +1,7 @@
 # Credit Card System - Technical Debt Implementation Plan
 
+Status: implemented in the app. Firestore rules still do not validate document shape. The checkboxes below were not updated when the work shipped.
+
 ## Overview
 
 This plan addresses the three "Future Enhancements" identified in the original credit-system-plan.md:

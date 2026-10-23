@@ -322,6 +322,7 @@ export function FinanceCalendar({
                   .join(' ')}
                 onClick={() => setSelectedDay(day)}
                 aria-pressed={isSelected}
+                aria-current={isToday ? 'date' : undefined}
                 aria-label={`${day}, ${billCount} bills, ${cardCount} credit limit charges, ${txCount} transactions`}
               >
                 <span className="calendar-day-num">{day}</span>

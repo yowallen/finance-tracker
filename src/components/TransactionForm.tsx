@@ -196,15 +196,15 @@ export function TransactionForm({
 
       <form className="tx-form" onSubmit={handleSubmit}>
         {types.length > 1 && (
-          <div className="type-tabs" role="tablist" aria-label="Transaction type">
+          <div className="type-tabs" role="radiogroup" aria-label="Transaction type">
             {types.map((t) => {
               const Icon = TYPE_ICONS[t]
               return (
                 <button
                   key={t}
                   type="button"
-                  role="tab"
-                  aria-selected={type === t}
+                  role="radio"
+                  aria-checked={type === t}
                   className={`type-tab ${type === t ? 'active' : ''} ${t}`}
                   onClick={() => selectType(t)}
                 >
@@ -217,11 +217,11 @@ export function TransactionForm({
         )}
 
         {type === 'savings' && (
-          <div className="type-tabs" role="tablist" aria-label="Savings direction">
+          <div className="type-tabs" role="radiogroup" aria-label="Savings direction">
             <button
               type="button"
-              role="tab"
-              aria-selected={savingsDirection === 'deposit'}
+              role="radio"
+              aria-checked={savingsDirection === 'deposit'}
               className={`type-tab ${savingsDirection === 'deposit' ? 'active savings' : ''}`}
               onClick={() => selectSavingsDirection('deposit')}
             >
@@ -230,8 +230,8 @@ export function TransactionForm({
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={savingsDirection === 'withdraw'}
+              role="radio"
+              aria-checked={savingsDirection === 'withdraw'}
               className={`type-tab ${savingsDirection === 'withdraw' ? 'active income' : ''}`}
               onClick={() => selectSavingsDirection('withdraw')}
             >
@@ -299,6 +299,20 @@ export function TransactionForm({
 
         <label>
           Date
+          <span className="quick-date-chips">
+            <button type="button" className="text-btn" onClick={() => setOccurredAt(toDateInputValue(new Date()))}>Today</button>
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                const yesterday = new Date()
+                yesterday.setDate(yesterday.getDate() - 1)
+                setOccurredAt(toDateInputValue(yesterday))
+              }}
+            >
+              Yesterday
+            </button>
+          </span>
           <input
             type="date"
             required

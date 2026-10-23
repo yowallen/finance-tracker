@@ -1,77 +1,38 @@
-# React + TypeScript + Vite
+# Ledger
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A private finance tracker for one account: monthly balance, bills, credit cards, savings, and a paluwagan. It runs in the browser on desktop and on Android and iPhone, and it can be added to the home screen.
 
-Currently, two official plugins are available:
+## Setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
-
-Note: This will impact Vite dev & build performances.
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+cp .env.example .env
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Fill `.env` with the Firebase web config from the Firebase console. Those values are public in the built site. Restrict the API key by HTTP referrer, and turn off open sign-up in Firebase Authentication if this ledger is only for you.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm run dev
 ```
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Local app |
+| `npm test` | Unit tests, timezone pinned to Asia/Manila |
+| `npm run typecheck` | TypeScript project build |
+| `npm run lint` | ESLint |
+| `npm run build` | Typecheck and production build |
+| `npm run preview` | Serve the production build |
+| `npm run deploy` | Build and publish `dist` to GitHub Pages |
+
+The site is served from `/finance-tracker/` in production. Local dev uses `/`.
+
+## Phone install
+
+The app ships a web manifest and icons, and no service worker. Android and desktop Chrome can install it from More. On iPhone, use Share, then Add to Home Screen. Offline reading uses the Firestore cache while the app is open. A refresh with no network needs the browser to still have the page.
+
+## Project notes
+
+Older design notes live in `docs/`. They describe work that has already shipped.

@@ -661,7 +661,8 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
         <UndoToast pending={pendingUndo} onUndo={(p) => void handleUndo(p)} onDismiss={dismissUndo} />
       )}
 
-      <main className="main" aria-busy={dataLoading || hasPendingWrites}>
+      <a className="skip-link" href="#ledger-main">Skip to content</a>
+      <main id="ledger-main" className="main" aria-busy={dataLoading || hasPendingWrites}>
         <MonthSelector
           year={year}
           month={month}

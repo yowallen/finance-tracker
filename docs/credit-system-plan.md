@@ -1,5 +1,7 @@
 # Credit Card System Plan
 
+Status: implemented. The data model has since added issuers, shared limits, rewards, and installments. This note is historical.
+
 Context
 
 The user wants to add a credit card system to the finance tracker with:

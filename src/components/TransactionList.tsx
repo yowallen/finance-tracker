@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   List,
   Pencil,
@@ -158,6 +158,18 @@ function SortDropdown({
     { field: 'category', direction: 'desc', label: 'Category (Z–A)' },
   ]
 
+  useEffect(() => {
+    if (!isOpen) return undefined
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (menuRef.current?.contains(target) || buttonRef.current?.contains(target)) return
+      setIsOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [isOpen])
+
   const handleOptionClick = (field: SortField, direction: SortDirection) => {
     onChange({ field, direction })
     setIsOpen(false)
@@ -292,18 +304,35 @@ function TransactionEntries({
 
   return (
     <ul ref={listRef} className="tx-list" role="list">
-      {transactions.map((tx) => (
-        <TransactionRow
-          key={tx.id}
-          tx={tx}
-          allTransactions={allTransactions}
-          cardById={cardById}
-          onEdit={onEdit}
-          onDelete={(id) => {
-            void handleDelete(id)
-          }}
-        />
-      ))}
+      {transactions.map((tx, index) => {
+        const day = new Date(tx.occurredMs ?? tx.occurredAt)
+        const dayKey = `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`
+        const previous = index > 0 ? new Date(transactions[index - 1].occurredMs ?? transactions[index - 1].occurredAt) : null
+        const previousKey = previous ? `${previous.getFullYear()}-${previous.getMonth()}-${previous.getDate()}` : ''
+        const spent = dayKey === previousKey
+          ? 0
+          : transactions.reduce((sum, item) => {
+              const itemDay = new Date(item.occurredMs ?? item.occurredAt)
+              const itemKey = `${itemDay.getFullYear()}-${itemDay.getMonth()}-${itemDay.getDate()}`
+              if (itemKey !== dayKey) return sum
+              if (item.type === 'expense' || item.type === 'bill') return sum + item.amount
+              return sum
+            }, 0)
+        return (
+          <TransactionRow
+            key={tx.id}
+            tx={tx}
+            allTransactions={allTransactions}
+            cardById={cardById}
+            dayLabel={dayKey === previousKey ? undefined : formatDate(tx.occurredAt)}
+            daySpent={dayKey === previousKey ? undefined : spent}
+            onEdit={onEdit}
+            onDelete={(id) => {
+              void handleDelete(id)
+            }}
+          />
+        )
+      })}
     </ul>
   )
 }
@@ -408,12 +437,16 @@ function TransactionRow({
   cardById,
   onEdit,
   onDelete,
+  dayLabel,
+  daySpent,
 }: {
   tx: Transaction
   allTransactions: Transaction[]
   cardById?: Map<string, CreditCard>
   onEdit: (tx: Transaction) => void
   onDelete: (id: string) => void
+  dayLabel?: string
+  daySpent?: number
 }) {
   const isInflow = tx.type === 'income' || isSavingsWithdraw(tx)
   const card = tx.creditCardId ? cardById?.get(tx.creditCardId) : undefined
@@ -434,8 +467,15 @@ function TransactionRow({
     : 0
 
   return (
+    <>
+    {dayLabel && (
+      <li className="tx-day-heading">
+        <span>{dayLabel}</span>
+        {daySpent !== undefined && daySpent > 0 && <strong>{formatMoney(daySpent)}</strong>}
+      </li>
+    )}
     <li data-tx-id={tx.id} className={`tx-item ${tx.type}`} role="listitem">
-      <div className="tx-main">
+      <button type="button" className="tx-main" onClick={() => onEdit(tx)}>
         <div className="tx-top">
           <span className={`tx-type-badge ${tx.type}`}>{tx.type}</span>
           <span className="tx-category">{tx.category}</span>
@@ -469,7 +509,7 @@ function TransactionRow({
             <span className="tx-cashback">Cashback {formatMoney(cashbackValue)}</span>
           )}
         </div>
-      </div>
+      </button>
       <div className="tx-side">
         <strong className={`tx-amount ${isInflow ? 'income' : tx.type}`}>
           {isInflow ? '+' : '−'}
@@ -497,6 +537,7 @@ function TransactionRow({
         </div>
       </div>
     </li>
+    </>
   )
 }
 
