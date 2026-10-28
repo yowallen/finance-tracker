@@ -42,6 +42,7 @@ import type { CreditCard, PaymentAllocationPlan } from '../types/creditCard'
 import type { CardInstallment } from '../types/cardInstallment'
 import { installmentLabel } from '../types/cardInstallment'
 import { isPostedInstallmentFee } from '../services/cardInstallments'
+import { enrichStatementsWithProjectedBills } from '../services/creditCardBills'
 import type { CashAdvanceRequest, CreditToCashRequest, InstallmentPurchaseRequest } from './CardCashSheet'
 import { useCardInstallments } from '../hooks/useCardInstallments'
 import type { SavingsGoal } from '../types/savingsGoal'
@@ -193,6 +194,11 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
     update: updateBill,
     remove: removeBill,
   } = useRecurringBills(userId, year, month, monthTransactions, cards, statements, cardTransactions, installmentPlans)
+
+  const statementsWithProjected = useMemo(
+    () => enrichStatementsWithProjectedBills(statements, bills, cardTransactions),
+    [statements, bills, cardTransactions],
+  )
 
   const paydayBudgetEnabled = isFeatureEnabled('paydayBudget')
   const { settings: paydaySettings, periods: paydayPeriods, save: savePayday } = usePaydayBudget(
@@ -810,7 +816,9 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
               onUpdate={updateBill}
               onDelete={handleRemoveBill}
               creditCards={activeCards}
-              statements={statements}
+              statements={statementsWithProjected}
+              cardActivity={cardTransactions}
+              installmentPlans={installmentPlans}
               onApplyAllocation={handleApplyAllocation}
               onMarkPaid={handleMarkPaid}
             />}
@@ -851,7 +859,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
 
             {view === 'cards' && <CreditCards
               cards={cards}
-              statements={statements}
+              statements={statementsWithProjected}
               allTransactions={cardTransactions}
               utilizationHistories={utilizationHistories}
               loading={ccLoading}

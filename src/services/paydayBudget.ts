@@ -247,9 +247,13 @@ function periodTotals(
 
   let stillDue = 0
   for (const reminder of reminders) {
-    if (reminder.status === 'paid' || reminder.payWithCreditCard || reminder.isInstallmentPart || reminder.isCreditCardPayment) continue
+    if (reminder.status === 'paid' || reminder.payWithCreditCard || reminder.isInstallmentPart) continue
     const due = reminder.actualDueDate ?? reminder.dueDate
     if (!inPeriod(due, period)) continue
+    if (reminder.isCreditCardPayment) {
+      stillDue += reminder.cashStillDue ?? reminder.bill.amount
+      continue
+    }
     stillDue += reminder.bill.amount
   }
 

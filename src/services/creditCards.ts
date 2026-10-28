@@ -3,6 +3,7 @@ import {
   computeMinimumPaymentWithInterest,
   getMinimumPaymentOverride,
   sumPaymentsThrough,
+  type StatementInterestPayment,
 } from './creditCards/interest'
 import { getFirestoreClient } from '../lib/firebase'
 import type { Timestamp, Unsubscribe } from 'firebase/firestore'
@@ -476,10 +477,10 @@ export async function createCreditCard(
 
   const ref = id
     ? fs.doc(db, COLLECTION, id)
-    : await fs.addDoc(fs.collection(db, COLLECTION), payload)
+    : await fs.addDoc(fs.collection(db, COLLECTION), payload as Record<string, unknown>)
 
   if (id) {
-    await fs.setDoc(ref, payload)
+    await fs.setDoc(ref, payload as Record<string, unknown>)
   }
 
   return ref.id
@@ -621,7 +622,7 @@ export async function updateCreditCard(
     payload.cashbackRules = null
   }
 
-  await fs.updateDoc(fs.doc(db, COLLECTION, id), payload)
+  await fs.updateDoc(fs.doc(db, COLLECTION, id), payload as Record<string, unknown>)
 }
 
 async function writeSharedLimitFields(
@@ -889,6 +890,48 @@ function isInstallmentChargeTx(tx: Pick<Transaction, 'installmentNumber'>): bool
   return typeof tx.installmentNumber === 'number'
 }
 
+const FINANCE_CHARGE_ID_PREFIX = 'finance-charge:'
+
+export function isFinanceChargeTransaction(tx: Pick<Transaction, 'id'>): boolean {
+  return tx.id.startsWith(FINANCE_CHARGE_ID_PREFIX)
+}
+
+/** Statement-day row for APR / cash-advance interest. Not stored; display only. */
+export function financeChargeTransaction(
+  cardId: string,
+  statementDate: Date,
+  amount: number,
+  userId = '',
+): Transaction {
+  const occurredAt = new Date(
+    statementDate.getFullYear(),
+    statementDate.getMonth(),
+    statementDate.getDate(),
+    12, 0, 0, 0,
+  ).toISOString()
+  return {
+    id: `${FINANCE_CHARGE_ID_PREFIX}${cardId}:${occurredAt.slice(0, 10)}`,
+    userId,
+    type: 'bill',
+    amount: Math.round(amount * 100) / 100,
+    category: 'Interest',
+    description: 'Finance charge',
+    occurredAt,
+    createdAt: occurredAt,
+    creditCardId: cardId,
+  }
+}
+
+function withFinanceChargeRow(
+  cardId: string,
+  statementDate: Date,
+  interest: number,
+  transactions: Transaction[],
+): Transaction[] {
+  if (interest <= 0.005) return transactions
+  return [...transactions, financeChargeTransaction(cardId, statementDate, interest)]
+}
+
 export interface CashAdvanceActivity {
   /** Unpaid cash advances and fees carried into the period. */
   balanceAtStart: number
@@ -982,6 +1025,30 @@ export function computeCashAdvanceActivity(
   }
 }
 
+function periodCreditPayments(periodTransactions: Transaction[]): StatementInterestPayment[] {
+  return periodTransactions
+    .filter((tx) => isCardCredit(tx))
+    .map((tx) => ({ occurredAt: new Date(tx.occurredAt), amount: tx.amount }))
+    .filter((payment) => Number.isFinite(payment.occurredAt.getTime()) && payment.amount > 0)
+    .sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime())
+}
+
+/** Payments that remain after cash-advance balances take their share first. */
+function retailShareOfPayments(
+  payments: StatementInterestPayment[],
+  cashAdvanceApplied: number,
+): StatementInterestPayment[] {
+  let caLeft = Math.max(0, cashAdvanceApplied)
+  const retail: StatementInterestPayment[] = []
+  for (const payment of payments) {
+    const toCashAdvance = Math.min(caLeft, payment.amount)
+    caLeft -= toCashAdvance
+    const rest = payment.amount - toCashAdvance
+    if (rest > 0.005) retail.push({ occurredAt: payment.occurredAt, amount: rest })
+  }
+  return retail
+}
+
 /** Regular interest on the non-cash-advance balance plus the cash advance finance charge. */
 function computeStatementInterest(
   card: CreditCard,
@@ -989,38 +1056,31 @@ function computeStatementInterest(
   allTransactions: Transaction[],
   periodTransactions: Transaction[],
   previousBalance: number,
-  newCharges: number,
-  paymentsCredits: number,
   statementDate: Date,
   startDate: Date,
   previousDueDate: Date,
 ): number {
-  const paymentsByPreviousDue = sumPaymentsThrough(periodTransactions, previousDueDate)
   const cashAdvance = computeCashAdvanceActivity(cardIds, allTransactions, startDate, statementDate)
-  if (cashAdvance.balanceAtStart <= 0 && cashAdvance.chargesInPeriod <= 0) {
-    return computeInterest(card, previousBalance, newCharges, paymentsCredits, statementDate, startDate, paymentsByPreviousDue)
-  }
-
-  const previousDueEnd = endOfDayMs(previousDueDate)
-  const cashAdvancePaidByDue = cashAdvance.appliedPayments
-    .filter((item) => item.time <= previousDueEnd)
-    .reduce((sum, item) => sum + item.amount, 0)
+  const credits = periodCreditPayments(periodTransactions)
+  const retailPayments = cashAdvance.paymentsAppliedInPeriod > 0.005
+    ? retailShareOfPayments(credits, cashAdvance.paymentsAppliedInPeriod)
+    : credits
+  const retailPrevious = Math.max(0, previousBalance - cashAdvance.balanceAtStart)
   const regularInterest = computeInterest(
     card,
-    Math.max(0, previousBalance - cashAdvance.balanceAtStart),
-    Math.max(0, newCharges - cashAdvance.chargesInPeriod),
-    Math.max(0, paymentsCredits - cashAdvance.paymentsAppliedInPeriod),
+    retailPrevious,
     statementDate,
     startDate,
-    Math.max(0, paymentsByPreviousDue - cashAdvancePaidByDue),
+    previousDueDate,
+    retailPayments,
   )
   return regularInterest + cashAdvance.interest
 }
 
 /**
- * Regular-line principal holds its unbilled part against the credit limit. The Madness share of a
- * plan uses the separate Madness Limit, so that share of its billed amortizations doesn't reduce
- * regular credit. A plan split across both lines is apportioned by its Madness share.
+ * Regular-line principal is reserved when the plan is booked and stays reserved until that
+ * slice is paid. Monthly amortizations bill the statement but must not take more credit or
+ * release the hold early. The Madness share of a plan uses the separate Madness Limit.
  */
 function applyInstallmentLimits(
   members: CreditCard[],
@@ -1033,14 +1093,17 @@ function applyInstallmentLimits(
 ): { availableCredit: number; madnessUsedEffective: number; installments: CardInstallmentSummary[] } {
   const ids = new Set(members.map((member) => member.id))
   const relevant = installments.filter((summary) => ids.has(summary.plan.cardId))
+  const relevantPlanIds = new Set(relevant.map((summary) => summary.plan.id))
   const shareByPlanId = new Map<string, number>()
   let unbilledRegular = 0
   let unbilledMadness = 0
+  let billedRegularPrincipal = 0
   for (const summary of relevant) {
     const share = madnessShare(summary.plan)
     if (share > 0) shareByPlanId.set(summary.plan.id, share)
     unbilledMadness += summary.unbilledPrincipal * share
     unbilledRegular += summary.unbilledPrincipal * (1 - share)
+    billedRegularPrincipal += Math.max(0, summary.plan.principal - summary.unbilledPrincipal) * (1 - share)
   }
 
   let creditBalance = outstandingBalance
@@ -1055,11 +1118,49 @@ function applyInstallmentLimits(
     )
   }
 
+  const billedRegularInstallments = regularInstallmentChargesThrough(
+    members,
+    allTransactions,
+    year,
+    month,
+    relevantPlanIds,
+    shareByPlanId,
+  )
+  const unpaidInstallments = Math.min(billedRegularInstallments, Math.max(0, creditBalance))
+  const unpaidBilledPrincipal = billedRegularInstallments > 0
+    ? billedRegularPrincipal * (unpaidInstallments / billedRegularInstallments)
+    : 0
+  const heldRegular = unbilledRegular + unpaidBilledPrincipal
+
   return {
-    availableCredit: Math.max(0, limitCard.limit - creditBalance - unbilledRegular),
+    availableCredit: Math.max(0, limitCard.limit - creditBalance - heldRegular + unpaidInstallments),
     madnessUsedEffective: Math.max(0, limitCard.madnessUsed ?? 0) + unbilledMadness,
     installments: relevant,
   }
+}
+
+/** Regular-line share of billed amortizations still sitting in the outstanding window. */
+function regularInstallmentChargesThrough(
+  members: CreditCard[],
+  allTransactions: Transaction[],
+  year: number,
+  month: number,
+  relevantPlanIds: Set<string>,
+  shareByPlanId: Map<string, number>,
+): number {
+  const ids = new Set(members.map((member) => member.id))
+  const endOfMonth = new Date(year, month + 1, 0, 23, 59, 59, 999).getTime()
+  let total = 0
+  for (const tx of allTransactions) {
+    if (!tx.creditCardId || !ids.has(tx.creditCardId)) continue
+    if (!isInstallmentChargeTx(tx) || !tx.installmentPlanId || !relevantPlanIds.has(tx.installmentPlanId)) continue
+    if (tx.creditCardPayment === true || (tx.type !== 'expense' && tx.type !== 'bill')) continue
+    const occurredAt = new Date(tx.occurredAt).getTime()
+    if (!Number.isFinite(occurredAt) || occurredAt > endOfMonth) continue
+    const share = shareByPlanId.get(tx.installmentPlanId) ?? 0
+    total += tx.amount * (1 - share)
+  }
+  return total
 }
 
 export function computeStatement(
@@ -1094,13 +1195,12 @@ export function computeStatement(
     allTransactions,
     periodTransactions,
     previousBalance,
-    newCharges,
-    paymentsCredits,
     statementDate,
     startDate,
     previousDueDate,
   )
-  const statementBalance = Math.max(0, previousBalance + newCharges - paymentsCredits + interest)
+  const interestCharged = Math.round(interest * 100) / 100
+  const statementBalance = Math.max(0, previousBalance + newCharges - paymentsCredits + interestCharged)
   const outstandingBalance = computeOutstandingBalance(card, allTransactions, year, month)
   const minimumPaymentOverride = getMinimumPaymentOverride(card)
   const minimumPayment = minimumPaymentOverride !== undefined
@@ -1121,7 +1221,7 @@ export function computeStatement(
     previousBalance,
     newCharges,
     paymentsCredits,
-    interestCharged: interest,
+    interestCharged,
     statementBalance,
     outstandingBalance,
     minimumPayment,
@@ -1134,7 +1234,7 @@ export function computeStatement(
     pointsEarned,
     madnessUsedEffective: limits.madnessUsedEffective,
     installments: limits.installments,
-    transactions: periodTransactions,
+    transactions: withFinanceChargeRow(card.id, statementDate, interestCharged, periodTransactions),
     transactionHistory,
   }
 }
@@ -1224,13 +1324,12 @@ export function computePoolStatement(
     allTransactions,
     periodTransactions,
     previousBalance,
-    newCharges,
-    paymentsCredits,
     statementDate,
     startDate,
     previousDueDate,
   )
-  const statementBalance = Math.max(0, previousBalance + newCharges - paymentsCredits + interest)
+  const interestCharged = Math.round(interest * 100) / 100
+  const statementBalance = Math.max(0, previousBalance + newCharges - paymentsCredits + interestCharged)
   const outstandingBalance = pool.cards.reduce(
     (sum, card) => sum + computeOutstandingBalance(card, allTransactions, year, month),
     0,
@@ -1259,7 +1358,7 @@ export function computePoolStatement(
     previousBalance,
     newCharges,
     paymentsCredits,
-    interestCharged: interest,
+    interestCharged,
     statementBalance,
     outstandingBalance,
     minimumPayment,
@@ -1272,7 +1371,7 @@ export function computePoolStatement(
     pointsEarned: memberCashback.reduce((sum, item) => sum + item.points, 0),
     madnessUsedEffective: limits.madnessUsedEffective,
     installments: limits.installments,
-    transactions: periodTransactions,
+    transactions: withFinanceChargeRow(primary.id, statementDate, interestCharged, periodTransactions),
     transactionHistory,
   }
 }
@@ -1783,5 +1882,6 @@ export { projectInterest } from './creditCards/interest'
 export {
   computeInterest,
   computeMinimumPaymentWithInterest,
+  getMinimumPaymentOverride,
   sumPaymentsThrough,
 }

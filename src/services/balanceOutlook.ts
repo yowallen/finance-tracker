@@ -3,7 +3,7 @@ import {
   isBillDueInMonth,
 } from './recurringBills'
 import { computeMonthlySummary, filterByMonth } from './transactions'
-import type { CreditCardPaymentBill } from './creditCardBills'
+import { creditCardCashStillDue, type CreditCardPaymentBill } from './creditCardBills'
 import type { RecurringBill } from '../types/recurringBill'
 import type { Transaction } from '../types/transaction'
 import { isCashIncome } from '../types/transaction'
@@ -17,6 +17,45 @@ function isBillPaidWithCreditCard(bill: RecurringBill, year: number, month: numb
 /** Checks if a transaction is a credit card payment (bill type with creditCardPayment flag). */
 function isCreditCardPayment(tx: Transaction): boolean {
   return tx.type === 'bill' && tx.creditCardPayment === true
+}
+
+function transactionsThrough(
+  transactions: Transaction[],
+  year: number,
+  month: number,
+  day: number,
+): Transaction[] {
+  const end = new Date(year, month, day, 23, 59, 59, 999).getTime()
+  return transactions.filter((tx) => {
+    const time = new Date(tx.occurredAt).getTime()
+    return Number.isFinite(time) && time <= end
+  })
+}
+
+/**
+ * Cash the daily balance holds for card statements treated as loans.
+ * Unpaid: the statement. After a minimum payment: nothing extra; the rest
+ * stays on the card for the next cycle. Short of the minimum: only the gap.
+ */
+function unpaidCreditCardCash(
+  ccPaymentBills: CreditCardPaymentBill[],
+  transactions: Transaction[],
+  year: number,
+  month: number,
+  throughDay?: number,
+): number {
+  let total = 0
+  for (const bill of ccPaymentBills) {
+    if (bill.installmentsOnly) continue
+    const due = bill.scheduledDueDate
+    if (due.getFullYear() !== year || due.getMonth() !== month) continue
+    if (throughDay !== undefined && due.getDate() > throughDay) continue
+    const asOf = throughDay === undefined
+      ? transactions
+      : transactionsThrough(transactions, year, month, throughDay)
+    total += creditCardCashStillDue(bill, asOf)
+  }
+  return Math.round(total * 100) / 100
 }
 
 export interface MonthBalanceOutlook {
@@ -120,7 +159,9 @@ export function computeMonthBalance(
     }
   }
 
-  // Credit card balances stay on the card. They are not added to unpaid cash.
+  const unpaidCardCash = unpaidCreditCardCash(dueCcPaymentBills, transactions, year, month)
+  unpaidScheduledBills += unpaidCardCash
+  if (unpaidCardCash > 0.001) unpaidCount += 1
 
   const monthNet =
     summary.income -
@@ -197,9 +238,6 @@ export function computeMonthNetThroughDay(
   day: number,
   ccPaymentBills: CreditCardPaymentBill[] = [],
 ): number {
-  // Card statements are not cash owed on this day. The parameter stays so callers
-  // can keep passing the same bill list.
-  void ccPaymentBills
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const clampedDay = Math.min(Math.max(day, 1), daysInMonth)
 
@@ -253,7 +291,13 @@ export function computeMonthNetThroughDay(
     }
   }
 
-  // Unpaid card statements are not cash owed. The balance carries on the card.
+  const unpaidCardCash = unpaidCreditCardCash(
+    ccPaymentBills,
+    transactions,
+    year,
+    month,
+    clampedDay,
+  )
 
   return (
     income +
@@ -262,7 +306,8 @@ export function computeMonthNetThroughDay(
     recordedBills -
     creditCardPayments -
     savingsDeposits -
-    unpaidScheduledBills
+    unpaidScheduledBills -
+    unpaidCardCash
   )
 }
 

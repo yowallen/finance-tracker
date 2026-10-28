@@ -10,6 +10,7 @@ import { computePoolStatement, groupCreditCards } from '../services/creditCards'
 import {
   generateCreditCardPaymentBills,
   creditCardBillToReminder,
+  enrichStatementsWithProjectedBills,
   expandInstallmentReminders,
   reminderBillsForMonth,
   upcomingInstallmentReminders,
@@ -78,13 +79,18 @@ export function useRecurringBills(
           computePoolStatement(pool, allTransactions, date.getFullYear(), date.getMonth()),
         )
       })
+      const withProjected = enrichStatementsWithProjectedBills(
+        [...statements, ...neighboring],
+        visibleBills,
+        allTransactions,
+      )
       return reminderBillsForMonth(
-        generateCreditCardPaymentBills(cards, [...statements, ...neighboring]),
+        generateCreditCardPaymentBills(cards, withProjected, visibleBills, allTransactions),
         year,
         month,
       )
     },
-    [cards, statements, allTransactions, year, month],
+    [cards, statements, allTransactions, year, month, visibleBills],
   )
 
   // Combine regular reminders with credit card payment reminders

@@ -1,12 +1,21 @@
 import { useState } from 'react'
 import { CalendarDays, CreditCard as CreditCardIcon } from 'lucide-react'
 import { formatMoney, formatDate, monthLabel } from '../lib/format'
+import { MoneyInput } from './MoneyInput'
 import {
   computeAverageDailyBalance,
   computeRunningBalanceForDay,
 } from '../services/balanceOutlook'
 import type { BillReminder, RecurringBill, RecurringBillInput } from '../types/recurringBill'
-import { creditLimitsAsOfDay, type CreditCardPaymentBill } from '../services/creditCardBills'
+import {
+  availableCreditWithoutCardBill,
+  billFitsOnAvailableCredit,
+  cardLoansDueByDay,
+  creditLimitsAsOfDay,
+  projectedCreditAfterPayments,
+  type CreditCardPaymentBill,
+} from '../services/creditCardBills'
+import { creditCardPayToggle } from '../lib/creditCardPayToggle'
 import type { CreditCard } from '../types/creditCard'
 import type { CardInstallment } from '../types/cardInstallment'
 import type { Transaction } from '../types/transaction'
@@ -37,12 +46,27 @@ interface DayEvents {
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
+function isInstallmentAmortization(tx: Transaction): boolean {
+  return typeof tx.installmentNumber === 'number'
+}
+
 function isCreditLimitCharge(tx: Transaction): boolean {
   return Boolean(tx.creditCardId)
     && tx.creditCardPayment !== true
     && tx.cashbackCredit !== true
     && tx.installmentPurchase !== true
+    && !isInstallmentAmortization(tx)
     && (tx.type === 'expense' || tx.type === 'bill')
+}
+
+function minDraftsFromLoans(
+  loans: Array<{ id: string; minimumRemaining: number }>,
+): Record<string, string> {
+  const next: Record<string, string> = {}
+  for (const loan of loans) {
+    next[loan.id] = loan.minimumRemaining > 0.001 ? String(loan.minimumRemaining) : ''
+  }
+  return next
 }
 
 function buildMonthCells(year: number, month: number): Array<number | null> {
@@ -130,14 +154,21 @@ export function FinanceCalendar({
   const [selectedDay, setSelectedDay] = useState<number | null>(
     isCurrentMonth ? today.getDate() : 1,
   )
+  const [minDraftsState, setMinDraftsState] = useState<{
+    key: string
+    drafts: Record<string, string>
+  }>({ key: '', drafts: {} })
 
   const cells = buildMonthCells(year, month)
   const seenTransactionIds = new Set(transactions.map((tx) => tx.id))
+  // Keep installment amortizations as credit-limit rows on statement day.
+  // Skip payment-day "Included in the … payment" parts — same installment,
+  // shown once.
   const postedCardCharges = cardActivity.filter(
-    (tx) => isCreditLimitCharge(tx) && !seenTransactionIds.has(tx.id),
+    (tx) => (isCreditLimitCharge(tx) || isInstallmentAmortization(tx)) && !seenTransactionIds.has(tx.id),
   )
   const eventsByDay = buildEventsByDay(
-    reminders,
+    reminders.filter((reminder) => !reminder.isInstallmentPart),
     [...transactions, ...postedCardCharges],
     year,
     month,
@@ -202,6 +233,84 @@ export function FinanceCalendar({
     0,
     creditAsOfDay.limits.reduce((sum, limit) => sum + limit.available, 0) - creditAsOfDay.cardBills,
   )
+  const cardLoans = cards.length === 0
+    ? []
+    : cardLoansDueByDay(ccPaymentBills, cardActivity, year, month, activeDay)
+  const loanKey = cardLoans.map((loan) => `${loan.id}:${loan.remaining}:${loan.minimumRemaining}`).join('|')
+  const draftsKey = `${year}-${month}-${activeDay}|${loanKey}`
+  // Reset editable minimums when the viewed day or loan amounts change (no effect).
+  const minDrafts =
+    minDraftsState.key === draftsKey
+      ? minDraftsState.drafts
+      : minDraftsFromLoans(cardLoans)
+  if (minDraftsState.key !== draftsKey) {
+    setMinDraftsState({ key: draftsKey, drafts: minDrafts })
+  }
+
+  function setMinDrafts(
+    update: Record<string, string> | ((current: Record<string, string>) => Record<string, string>),
+  ) {
+    setMinDraftsState((current) => {
+      const base = current.key === draftsKey ? current.drafts : minDrafts
+      const drafts = typeof update === 'function' ? update(base) : update
+      return { key: draftsKey, drafts }
+    })
+  }
+
+  function paymentAmountFor(loan: (typeof cardLoans)[number]): number {
+    const parsed = Number.parseFloat(minDrafts[loan.id] ?? '')
+    if (!Number.isFinite(parsed) || parsed <= 0) return loan.minimumRemaining
+    return Math.min(loan.remaining, Math.max(0.01, Math.round(parsed * 100) / 100))
+  }
+
+  const minPayments: Record<string, number> = {}
+  const fullPayments: Record<string, number> = {}
+  for (const loan of cardLoans) {
+    minPayments[loan.cardId] = (minPayments[loan.cardId] ?? 0) + paymentAmountFor(loan)
+    fullPayments[loan.cardId] = (fullPayments[loan.cardId] ?? 0) + loan.remaining
+  }
+  const minProjection = cardLoans.length === 0
+    ? null
+    : projectedCreditAfterPayments(
+      cards,
+      cardActivity,
+      installmentPlans,
+      year,
+      month,
+      activeDay,
+      reminders,
+      ccPaymentBills,
+      minPayments,
+    )
+  const fullProjection = cardLoans.length === 0
+    ? null
+    : projectedCreditAfterPayments(
+      cards,
+      cardActivity,
+      installmentPlans,
+      year,
+      month,
+      activeDay,
+      reminders,
+      ccPaymentBills,
+      fullPayments,
+    )
+  const showMinProjection = Boolean(minProjection && minProjection.incoming > 0.001)
+  const showFullProjection = Boolean(fullProjection && fullProjection.incoming > 0.001)
+
+  function headroomForBill(reminder: BillReminder): number {
+    if (cards.length === 0) return 0
+    return availableCreditWithoutCardBill(
+      cards,
+      cardActivity,
+      installmentPlans,
+      year,
+      month,
+      activeDay,
+      reminders,
+      reminder.bill.id,
+    )
+  }
 
   /** Toggle whether a bill for the current viewed month should be paid with a credit card. */
   async function handleToggleCreditCardPayment(reminder: BillReminder) {
@@ -209,6 +318,10 @@ export function FinanceCalendar({
     const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`
     const currentMonths = bill.creditCardMonths ?? []
     const isEnabled = currentMonths.includes(monthKey)
+    if (!isEnabled) {
+      const toggle = creditCardPayToggle(reminder, headroomForBill(reminder))
+      if (toggle.disabled) return
+    }
     const updatedMonths = isEnabled
       ? currentMonths.filter((m) => m !== monthKey)
       : [...currentMonths, monthKey]
@@ -300,18 +413,19 @@ export function FinanceCalendar({
             const txCount = visibleEvents?.length ?? 0
             const cardCount = visibleEvents?.filter((tx) =>
               isCreditLimitCharge(tx)
+              || isInstallmentAmortization(tx)
               || tx.installmentPurchase === true
               || tx.cashbackCredit === true
               || (Boolean(tx.creditCardId) && tx.type === 'income'),
             ).length ?? 0
             const billTransactionCount = visibleEvents?.filter(
-              (tx) => tx.type === 'bill' && !isCreditLimitCharge(tx),
+              (tx) => tx.type === 'bill' && !isCreditLimitCharge(tx) && !isInstallmentAmortization(tx),
             ).length ?? 0
             const incomeCount = visibleEvents?.filter(
               (tx) => (tx.type === 'income' || isSavingsWithdraw(tx)) && tx.cashbackCredit !== true && !tx.creditCardId,
             ).length ?? 0
             const expenseCount = visibleEvents?.filter(
-              (tx) => tx.type !== 'income' && tx.type !== 'bill' && !isSavingsWithdraw(tx) && !isCreditLimitCharge(tx) && tx.installmentPurchase !== true,
+              (tx) => tx.type !== 'income' && tx.type !== 'bill' && !isSavingsWithdraw(tx) && !isCreditLimitCharge(tx) && !isInstallmentAmortization(tx) && tx.installmentPurchase !== true,
             ).length ?? 0
             const isToday = isCurrentMonth && day === today.getDate()
             const isSelected = day === activeDay
@@ -368,17 +482,11 @@ export function FinanceCalendar({
           <div className={`calendar-day-balance ${balancePositive ? 'positive' : 'negative'}`}>
             <span className="stat-label">Daily balance</span>
             <strong className="stat-value">{formatMoney(dayRunningBalance)}</strong>
-            <span className="stat-meta">As of this day · includes unpaid bills due by now</span>
           </div>
           {creditAsOfDay.limits.length > 0 && (
             <div className="calendar-day-balance">
               <span className="stat-label">Available credit</span>
               <strong className="stat-value">{formatMoney(availableCredit)}</strong>
-              <span className="stat-meta">
-                {creditAsOfDay.limits.length === 1
-                  ? `of ${formatMoney(creditAsOfDay.limits[0].limit)} · after card charges and card bills due by now`
-                  : 'After card charges and card bills due by now'}
-              </span>
               {(creditAsOfDay.limits.length > 1 || creditAsOfDay.cardBills > 0) && (
                 <ul className="calendar-credit-limits">
                   {creditAsOfDay.limits.map((limit) => (
@@ -395,6 +503,40 @@ export function FinanceCalendar({
                   )}
                 </ul>
               )}
+              {cardLoans.length > 0 && (showMinProjection || showFullProjection) && (
+                <div className="calendar-credit-incoming">
+                  <span className="stat-label">Incoming credit</span>
+                  <ul className="calendar-credit-limits">
+                    {showMinProjection && minProjection && (
+                      <li className="calendar-credit-min-row">
+                        <label className="calendar-credit-min">
+                          <span className="calendar-credit-min-label">Minimum +</span>
+                          {cardLoans.length > 1 ? (
+                            <span className="calendar-credit-min-name">
+                              {cardLoans.map((loan) => loan.cardName).join(' · ')}
+                            </span>
+                          ) : null}
+                          {cardLoans.filter((loan) => loan.minimumRemaining > 0.001).map((loan) => (
+                            <MoneyInput
+                              key={loan.id}
+                              value={minDrafts[loan.id] ?? ''}
+                              onChange={(value) => setMinDrafts((current) => ({ ...current, [loan.id]: value }))}
+                              aria-label={`Minimum payment for ${loan.cardName}`}
+                            />
+                          ))}
+                        </label>
+                        <strong>{formatMoney(minProjection.projected)}</strong>
+                      </li>
+                    )}
+                    {showFullProjection && fullProjection && (
+                      <li>
+                        <span>Full +{formatMoney(fullProjection.incoming)}</span>
+                        <strong>{formatMoney(fullProjection.projected)}</strong>
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
           {!selected || (selected.bills.length === 0 && visibleTransactions?.length === 0) ? (
@@ -403,35 +545,35 @@ export function FinanceCalendar({
             <ul className="calendar-detail-list">
               {selected.bills.map((bill) => {
                 const onCard = bill.payWithCreditCard === true && !bill.isCreditCardPayment && !bill.isInstallmentPart
+                const unpaidCardLoan = bill.isCreditCardPayment && bill.status !== 'paid'
+                const headroom = headroomForBill(bill)
+                const cardToggle = creditCardPayToggle(bill, headroom)
+                const overLimit = onCard && !billFitsOnAvailableCredit(bill.bill.amount, headroom)
                 return (
                   <li key={`bill-${bill.bill.id}`} className={`calendar-detail-item bill${onCard ? ' card' : ''} status-${bill.status}`}>
                     <div className="calendar-detail-main">
                       <span className={`reminder-status status-${bill.status}`}>{statusShort(bill)}</span>
                       <p className="tx-desc">{bill.bill.name}</p>
-                      <p className="reminder-due">{billDetailNote(bill)}</p>
+                      <p className="reminder-due">{billDetailNote(bill, overLimit)}</p>
                     </div>
                     <div className="calendar-detail-actions">
-                      <strong className={`tx-amount ${onCard ? 'card' : 'bill'}`}>
-                        {bill.status === 'paid' || onCard ? '−' : ''}
-                        {formatMoney(bill.bill.amount)}
+                      <strong className={`tx-amount ${onCard || unpaidCardLoan ? 'card' : 'bill'}`}>
+                        {(bill.status === 'paid' && !bill.isCreditCardPayment) || onCard || unpaidCardLoan ? '−' : ''}
+                        {formatMoney(
+                          unpaidCardLoan && typeof bill.cashStillDue === 'number'
+                            ? bill.cashStillDue
+                            : bill.bill.amount,
+                        )}
                       </strong>
                       {bill.status !== 'paid' && !bill.isCreditCardPayment && !bill.isInstallmentPart && (
                         <button
                           type="button"
                           className={`icon-btn icon-btn--cc ${bill.payWithCreditCard ? 'active' : ''}`}
                           onClick={() => void handleToggleCreditCardPayment(bill)}
-                          disabled={bill.bill.category === 'Loan'}
-                          aria-label={bill.bill.category === 'Loan'
-                            ? 'Loans cannot be paid with credit card'
-                            : bill.payWithCreditCard
-                              ? 'Remove credit card payment flag'
-                              : 'Mark as paid with credit card. Deducts from the credit limit'}
+                          disabled={cardToggle.disabled}
+                          aria-label={cardToggle.label}
                           aria-pressed={bill.bill.category === 'Loan' ? false : bill.payWithCreditCard}
-                          title={bill.bill.category === 'Loan'
-                            ? 'Loans cannot be paid with a credit card.'
-                            : bill.payWithCreditCard
-                              ? 'This bill is deducted from the credit limit. Click to remove it.'
-                              : 'Put this bill on a credit card. It deducts from the credit limit.'}
+                          title={cardToggle.title}
                         >
                           <CreditCardIcon aria-hidden="true" />
                         </button>
@@ -455,8 +597,10 @@ export function FinanceCalendar({
                 const onLimit = isCreditLimitCharge(tx)
                 const limitCredit = tx.cashbackCredit === true || (Boolean(tx.creditCardId) && tx.type === 'income')
                 const installmentPurchase = tx.installmentPurchase === true
+                const installmentAmortization = isInstallmentAmortization(tx)
+                const reservedLimit = installmentPurchase || installmentAmortization
                 const isInflow = !limitCredit && (tx.type === 'income' || isSavingsWithdraw(tx))
-                const amountClass = onLimit || installmentPurchase
+                const amountClass = onLimit || reservedLimit
                   ? 'card'
                   : limitCredit
                     ? 'income'
@@ -465,19 +609,19 @@ export function FinanceCalendar({
                       : tx.type === 'bill'
                         ? 'bill'
                         : tx.type
-                const itemClass = onLimit || installmentPurchase || limitCredit ? 'card' : tx.type
+                const itemClass = onLimit || reservedLimit || limitCredit ? 'card' : tx.type
                 return (
                 <li key={`tx-${tx.id}`} className={`calendar-detail-item ${itemClass}`}>
                   <div className="calendar-detail-main">
                     <span className={`tx-type-badge ${itemClass}`}>
-                      {onLimit || installmentPurchase || limitCredit ? 'Credit limit' : tx.type}
+                      {onLimit || reservedLimit || limitCredit ? 'Credit limit' : tx.type}
                     </span>
                     <p className="tx-desc">{tx.description.trim() || tx.category}</p>
                     <p className="reminder-due">
                       {onLimit
                         ? 'Deducted from the credit limit'
-                        : installmentPurchase
-                          ? 'Uses the credit limit in monthly deductions'
+                        : reservedLimit
+                          ? 'Already reserved when the installment was booked'
                           : limitCredit
                             ? 'Added to the credit limit'
                             : formatDate(tx.occurredAt)}
@@ -517,7 +661,7 @@ export function FinanceCalendar({
   )
 }
 
-function billDetailNote(reminder: BillReminder): string {
+function billDetailNote(reminder: BillReminder, overLimit = false): string {
   if (reminder.isInstallmentPart) {
     const included = reminder.bill.notes || 'Included in the card payment'
     return `${included} · Installment ${reminder.paymentNumber} of ${reminder.totalPayments}`
@@ -529,10 +673,12 @@ function billDetailNote(reminder: BillReminder): string {
     if (reminder.status === 'paid') {
       return `Paid · Payment ${reminder.paymentNumber}/${reminder.totalPayments}`
     }
-    return 'Stays on the card until you pay · not taken from this balance'
+    return 'Due from this balance · pay the minimum to leave the rest on the card'
   }
   if (reminder.payWithCreditCard && reminder.status !== 'paid') {
-    return 'Deducted from the credit limit'
+    return overLimit
+      ? 'Over the available credit · the card would likely decline'
+      : 'Deducted from the credit limit'
   }
   if (reminder.status === 'paid') {
     return `Paid · Payment ${reminder.paymentNumber}/${reminder.totalPayments}`

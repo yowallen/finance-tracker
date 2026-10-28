@@ -1,7 +1,15 @@
-import type { CreditCard, InterestProjection, ProjectedBalance } from '../../types/creditCard'
+import type { CardIssuer, CreditCard, InterestProjection, ProjectedBalance } from '../../types/creditCard'
 import type { Transaction } from '../../types/transaction'
 
 const BPI_MINIMUM_PAYMENT = 850
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const ISSUER_NAME_MARKERS: Array<{ issuer: CardIssuer; markers: string[] }> = [
+  { issuer: 'bpi', markers: ['bpi'] },
+  { issuer: 'eastwest', markers: ['eastwest', 'east west'] },
+  { issuer: 'metrobank', markers: ['metrobank', 'metro bank'] },
+  { issuer: 'unionbank', markers: ['unionbank', 'union bank'] },
+]
 
 export function getMinimumPaymentOverride(card: Pick<CreditCard, 'name' | 'minimumPaymentOverride'>): number | undefined {
   if (card.minimumPaymentOverride !== undefined) {
@@ -11,16 +19,64 @@ export function getMinimumPaymentOverride(card: Pick<CreditCard, 'name' | 'minim
   return card.name.trim().toLowerCase().includes('bpi') ? BPI_MINIMUM_PAYMENT : undefined
 }
 
+function issuerOf(card: Pick<CreditCard, 'issuer' | 'name'>): CardIssuer | undefined {
+  if (card.issuer) return card.issuer
+  const name = card.name.trim().toLowerCase()
+  return ISSUER_NAME_MARKERS.find((entry) => entry.markers.some((marker) => name.includes(marker)))?.issuer
+}
+
+function startOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+function addLocalDays(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
+}
+
+function dayKey(date: Date): string {
+  const local = startOfLocalDay(date)
+  const month = String(local.getMonth() + 1).padStart(2, '0')
+  const day = String(local.getDate()).padStart(2, '0')
+  return `${local.getFullYear()}-${month}-${day}`
+}
+
+/** Monthly nominal rate from stored annual APR (36 → 0.03). */
+export function issuerMonthlyRate(card: Pick<CreditCard, 'apr'>): number {
+  const apr = card.apr ?? 0
+  if (apr <= 0) return 0
+  return apr / 100 / 12
+}
+
 /**
- * Get daily and monthly interest rates from APR.
- * APR is a percentage (e.g., 3.5 for 3.5%)
+ * Daily finance-charge factor.
+ * BPI / Metrobank / unknown: monthly × 12 / 360.
+ * EastWest / UnionBank: monthly / 30.
  */
-function getInterestRates(apr: number): { daily: number; monthly: number } {
-  const decimal = apr / 100
-  return {
-    daily: decimal / 365,
-    monthly: decimal / 12,
-  }
+export function issuerDailyRate(card: Pick<CreditCard, 'apr' | 'issuer' | 'name'>): number {
+  const monthly = issuerMonthlyRate(card)
+  if (monthly <= 0) return 0
+  const issuer = issuerOf(card)
+  if (issuer === 'eastwest' || issuer === 'unionbank') return monthly / 30
+  return (monthly * 12) / 360
+}
+
+/**
+ * First day retail interest accrues for this statement.
+ * `periodStart` is the day after the previous statement (computeStatementPeriod.startDate).
+ * EastWest includes the previous statement date; others start the day after.
+ */
+export function retailAccrualStart(
+  card: Pick<CreditCard, 'issuer' | 'name'>,
+  periodStart: Date,
+): Date {
+  const start = startOfLocalDay(periodStart)
+  if (issuerOf(card) === 'eastwest') return addLocalDays(start, -1)
+  return start
+}
+
+export interface StatementInterestPayment {
+  occurredAt: Date
+  amount: number
 }
 
 /**
@@ -41,43 +97,68 @@ export function sumPaymentsThrough(transactions: Transaction[], cutoff: Date): n
   }, 0)
 }
 
+function paymentsByDay(payments: StatementInterestPayment[]): Map<string, number> {
+  const byDay = new Map<string, number>()
+  for (const payment of payments) {
+    if (!(payment.amount > 0) || Number.isNaN(payment.occurredAt.getTime())) continue
+    const key = dayKey(payment.occurredAt)
+    byDay.set(key, (byDay.get(key) ?? 0) + payment.amount)
+  }
+  return byDay
+}
+
+function paymentsThroughDue(payments: StatementInterestPayment[], previousDueDate: Date): number {
+  const end = startOfLocalDay(previousDueDate).getTime() + DAY_MS - 1
+  return payments.reduce((sum, payment) => {
+    const t = payment.occurredAt.getTime()
+    if (!Number.isFinite(t) || t > end) return sum
+    return sum + payment.amount
+  }, 0)
+}
+
 /**
- * Compute interest for a statement period based on the card's APR and calculation method.
- * Returns the interest amount to be added to the balance.
- *
- * No interest is charged when the previous statement balance was paid in full
- * by the previous due date (`paymentsByPreviousDue` covers `previousBalance`).
+ * Retail finance charge on the unpaid previous statement only.
+ * Current-cycle purchases are excluded. Full pay by the previous due date waives interest.
  */
 export function computeInterest(
   card: CreditCard,
   previousBalance: number,
-  newCharges: number,
-  paymentsCredits: number,
   statementDate: Date,
-  startDate: Date,
-  paymentsByPreviousDue: number,
+  periodStart: Date,
+  previousDueDate: Date,
+  payments: StatementInterestPayment[] = [],
 ): number {
-  const apr = card.apr
-  if (!apr || apr <= 0) return 0
+  const unpaidStart = Math.max(0, previousBalance)
+  if (unpaidStart <= 0.005) return 0
+  if (!(card.apr && card.apr > 0)) return 0
 
-  if (paymentsByPreviousDue >= previousBalance - 0.005) {
+  if (paymentsThroughDue(payments, previousDueDate) >= unpaidStart - 0.005) {
     return 0
   }
 
-  const { daily, monthly } = getInterestRates(apr)
-  const calculationMethod = card.interestCalculationMethod ?? 'daily'
-
-  if (calculationMethod === 'daily') {
-    // Daily balance method: interest = daily_rate * average_daily_balance * days_in_period
-    // Simplified: use statement balance as average daily balance
-    const daysInPeriod = Math.floor((statementDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
-    const averageDailyBalance = previousBalance + newCharges - paymentsCredits
-    return Math.max(0, averageDailyBalance * daily * Math.max(1, daysInPeriod))
-  } else {
-    // Monthly balance method: interest = monthly_rate * statement_balance
-    const statementBalance = Math.max(0, previousBalance + newCharges - paymentsCredits)
-    return statementBalance * monthly
+  const monthly = issuerMonthlyRate(card)
+  if (card.interestCalculationMethod === 'monthly') {
+    const paidInWindow = payments.reduce((sum, payment) => sum + payment.amount, 0)
+    return Math.max(0, unpaidStart - paidInWindow) * monthly
   }
+
+  const daily = issuerDailyRate(card)
+  if (daily <= 0) return 0
+
+  const credited = paymentsByDay(payments)
+  let unpaid = unpaidStart
+  let interest = 0
+  const end = startOfLocalDay(statementDate)
+  let cursor = retailAccrualStart(card, periodStart)
+
+  while (cursor.getTime() <= end.getTime()) {
+    const paidToday = credited.get(dayKey(cursor)) ?? 0
+    if (paidToday > 0) unpaid = Math.max(0, unpaid - paidToday)
+    if (unpaid > 0.005) interest += unpaid * daily
+    cursor = addLocalDays(cursor, 1)
+  }
+
+  return Math.max(0, interest)
 }
 
 /**
@@ -127,8 +208,8 @@ export function projectInterest(
     }
   }
 
-  const { daily, monthly } = getInterestRates(apr)
-  const monthlyRate = monthly
+  const monthlyRate = issuerMonthlyRate(card)
+  const daily = issuerDailyRate(card)
 
   // Scenario 1: Minimum payment only
   let balanceMinPay = currentBalance
@@ -196,7 +277,6 @@ export function projectInterest(
     if (newBalance <= 0) break
   }
 
-  // Combine projections (use fixed payment projection for display)
   const projectedBalances = projectedFixedPay.length > 0 ? projectedFixedPay : projectedMinPay
 
   return {

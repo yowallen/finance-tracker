@@ -835,6 +835,9 @@ describe('interest grace period', () => {
     const statement = computeStatement(card, [septemberCharge, octoberCharge, payment], 2026, 9)
 
     expect(statement.interestCharged).toBeGreaterThan(0)
+    const financeCharge = statement.transactions.find((row) => row.description === 'Finance charge')
+    expect(financeCharge?.amount).toBe(statement.interestCharged)
+    expect(statement.newCharges).toBe(1000)
   })
 
   it('charges interest when the full payment arrives after the due date', () => {
@@ -842,6 +845,15 @@ describe('interest grace period', () => {
     const statement = computeStatement(card, [septemberCharge, octoberCharge, payment], 2026, 9)
 
     expect(statement.interestCharged).toBeGreaterThan(0)
+  })
+
+  it('does not include this cycle’s new charges in the finance charge', () => {
+    const payment = tx('payment', 1000, '2026-09-30T12:00:00', true)
+    const withNewSpend = computeStatement(card, [septemberCharge, octoberCharge, payment], 2026, 9)
+    const withoutNewSpend = computeStatement(card, [septemberCharge, payment], 2026, 9)
+
+    expect(withNewSpend.interestCharged).toBe(withoutNewSpend.interestCharged)
+    expect(withNewSpend.interestCharged).toBeGreaterThan(0)
   })
 
   it('keeps a payment above the statement balance as a credit', () => {
@@ -859,6 +871,73 @@ describe('interest grace period', () => {
     expect(november.statementBalance).toBe(0)
     expect(november.interestCharged).toBe(0)
     expect(november.outstandingBalance).toBeCloseTo(3904.5 + 1000 - 6000 + 200, 2)
+  })
+})
+
+describe('issuer retail finance charges', () => {
+  function visa(partial: Partial<CreditCard> & Pick<CreditCard, 'id' | 'name'>): CreditCard {
+    return {
+      userId: 'user-1',
+      lastFour: '1111',
+      limit: 100000,
+      statementDay: 1,
+      dueDay: 21,
+      apr: 36,
+      active: true,
+      createdAt: '2024-01-01T00:00:00Z',
+      ...partial,
+    }
+  }
+
+  function row(
+    id: string,
+    amount: number,
+    occurredAt: string,
+    extra: Partial<Transaction> = {},
+  ): Transaction {
+    return {
+      id,
+      userId: 'user-1',
+      type: extra.creditCardPayment ? 'bill' : 'expense',
+      amount,
+      category: extra.creditCardPayment ? 'Credit Card' : 'Shopping',
+      description: id,
+      occurredAt,
+      createdAt: occurredAt,
+      creditCardId: extra.creditCardId ?? 'bpi',
+      ...extra,
+    }
+  }
+
+  const prior = row('prior', 20000, '2026-01-01T12:00:00', { creditCardId: 'bpi' })
+  const minPay = row('min', 850, '2026-01-21T12:00:00', { creditCardId: 'bpi', creditCardPayment: true })
+  const januaryPurchase = row('jan-buy', 1000, '2026-01-10T12:00:00', { creditCardId: 'bpi' })
+
+  it('matches the BPI Visa sample: 20,000 previous, 850 on due date → 609.80', () => {
+    const card = visa({ id: 'bpi', name: 'BPI Visa', issuer: 'bpi' })
+    const statement = computeStatement(card, [prior, minPay, januaryPurchase], 2026, 1)
+
+    expect(statement.previousBalance).toBe(20000)
+    expect(statement.newCharges).toBe(1000)
+    expect(statement.interestCharged).toBe(609.8)
+  })
+
+  it('charges UnionBank like BPI (day after statement, monthly/30)', () => {
+    const card = visa({ id: 'ub', name: 'UnionBank Rewards', issuer: 'unionbank' })
+    const txs = [
+      { ...prior, creditCardId: 'ub' },
+      { ...minPay, creditCardId: 'ub' },
+    ]
+    expect(computeStatement(card, txs, 2026, 1).interestCharged).toBe(609.8)
+  })
+
+  it('charges EastWest one extra day from the previous statement date', () => {
+    const card = visa({ id: 'ew', name: 'EastWest Visa', issuer: 'eastwest' })
+    const txs = [
+      { ...prior, creditCardId: 'ew' },
+      { ...minPay, creditCardId: 'ew' },
+    ]
+    expect(computeStatement(card, txs, 2026, 1).interestCharged).toBe(629.8)
   })
 })
 
@@ -1075,11 +1154,42 @@ describe('Credit-to-Cash on the card', () => {
     expect(statement.transactions[0].installmentNumber).toBe(1)
   })
 
-  it('holds unbilled principal against the regular limit', () => {
+  it('holds the submitted principal against the regular limit until that slice is paid', () => {
     const statement = statementFor('regular')
 
-    expect(statement.availableCredit).toBeCloseTo(100000 - 4666.67 - 45833.33, 2)
+    expect(statement.availableCredit).toBe(50000)
     expect(statement.madnessUsedEffective).toBe(1000)
+  })
+
+  it('does not expand available credit when a billed installment is still unpaid', () => {
+    const beforeBilling = computeStatement(
+      card,
+      [],
+      2026,
+      9,
+      summarizeCardInstallments([card.id], [plan('regular')], [card], new Date(2026, 9, 15, 23, 59, 59, 999)),
+    )
+    const afterBilling = statementFor('regular')
+
+    expect(beforeBilling.availableCredit).toBe(50000)
+    expect(afterBilling.availableCredit).toBe(50000)
+  })
+
+  it('restores billed principal after the installment is paid', () => {
+    const payment: Transaction = {
+      id: 'pay-installment',
+      userId: 'user-1',
+      type: 'bill',
+      amount: 4666.67,
+      category: 'Credit card payment',
+      description: 'Card payment',
+      occurredAt: '2026-10-20T12:00:00',
+      createdAt: '2026-10-20T12:00:00',
+      creditCardId: card.id,
+      creditCardPayment: true,
+    }
+
+    expect(statementFor('regular', [payment]).availableCredit).toBeCloseTo(100000 - 45833.33, 2)
   })
 
   it('uses the Madness Limit instead of regular credit for a Madness plan', () => {

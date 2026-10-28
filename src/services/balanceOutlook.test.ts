@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction } from '../types/transaction'
-import { computeRunningBalanceForMonth } from './balanceOutlook'
+import { computeRunningBalanceForDay, computeRunningBalanceForMonth } from './balanceOutlook'
+import type { CreditCardPaymentBill } from './creditCardBills'
 
 function tx(partial: Partial<Transaction> & Pick<Transaction, 'type' | 'amount'>): Transaction {
   return {
@@ -31,5 +32,32 @@ describe('balance outlook', () => {
     expect(balance.expenses).toBe(200)
     expect(balance.monthNet).toBe(800)
     expect(balance.runningBalance).toBe(800)
+  })
+
+  it('takes an unpaid card statement out of daily cash, then only the minimum after it is paid', () => {
+    const cardBill: CreditCardPaymentBill = {
+      id: 'cc',
+      cardId: 'card-1',
+      cardName: 'Amore',
+      lastFour: '5877',
+      amount: 10000,
+      minimumPayment: 500,
+      dueDate: new Date(2026, 2, 5),
+      scheduledDueDate: new Date(2026, 2, 5),
+      dueDay: 5,
+      category: 'Credit card payment',
+      statementDate: new Date(2026, 1, 16),
+    }
+    const income = tx({ type: 'income', amount: 20000, occurredAt: new Date(2026, 2, 1, 12).toISOString() })
+    const minimum: Transaction = {
+      ...tx({ type: 'bill', amount: 500, id: 'min' }),
+      occurredAt: new Date(2026, 2, 5, 12).toISOString(),
+      creditCardId: 'card-1',
+      creditCardPayment: true,
+    }
+
+    expect(computeRunningBalanceForDay([], [income], 2026, 2, 4, [cardBill])).toBe(20000)
+    expect(computeRunningBalanceForDay([], [income], 2026, 2, 5, [cardBill])).toBe(10000)
+    expect(computeRunningBalanceForDay([], [income, minimum], 2026, 2, 5, [cardBill])).toBe(19500)
   })
 })

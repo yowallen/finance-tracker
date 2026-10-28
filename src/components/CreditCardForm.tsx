@@ -683,7 +683,7 @@ export function CreditCardForm({
           </LabeledField>
           <LabeledField
             label="APR (%) (optional)"
-            hint="Annual percentage rate"
+            hint="Annual rate, e.g. 36 for 3% per month"
             hintId="cc-form-hint-apr"
             error={errors.apr}
             errorId="cc-form-error-apr"
@@ -698,7 +698,7 @@ export function CreditCardForm({
               disabled={followsSharedLimit}
               value={followsSharedLimit && shareTarget?.apr !== undefined ? String(shareTarget.apr) : apr}
               onChange={(e) => setApr(e.target.value)}
-              placeholder="3.5"
+              placeholder="36"
               aria-invalid={errors.apr ? true : undefined}
               aria-describedby={errors.apr ? 'cc-form-error-apr' : 'cc-form-hint-apr'}
             />

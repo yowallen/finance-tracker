@@ -5,8 +5,205 @@ import { installmentLabel } from '../types/cardInstallment'
 import type { RecurringBill, BillReminder, BillReminderStatus } from '../types/recurringBill'
 import type { Transaction } from '../types/transaction'
 import { computeInstallmentSchedule, summarizeCardInstallments } from './cardInstallments'
-import { computePoolStatement, computeStatementPeriod, groupCreditCards } from './creditCards'
-import { previousPhilippineBankingDay, startOfLocalDay } from './recurringBills'
+import {
+  computeMinimumPaymentWithInterest,
+  computePoolStatement,
+  computeStatementPeriod,
+  getMinimumPaymentOverride,
+  groupCreditCards,
+} from './creditCards'
+import {
+  dueDateForMonth,
+  isBillDueInMonth,
+  previousPhilippineBankingDay,
+  startOfLocalDay,
+} from './recurringBills'
+
+const PROJECTED_BILL_ID_PREFIX = 'projected-bill:'
+
+export interface ProjectedStatementBill {
+  billId: string
+  name: string
+  amount: number
+  dueDate: Date
+  category: string
+  creditCardId: string
+}
+
+/**
+ * Posted cycle activity only — excludes prior unpaid balance.
+ *
+ * Card payments posted in this window settle `previousBalance` first (that is
+ * the previous statement, whose due date always falls in this cycle). Only the
+ * leftover payment, plus refunds/credits, reduces this cycle’s amount due.
+ */
+export function cycleStatementPaymentAmount(
+  statement: Pick<
+    CreditCardStatement,
+    'newCharges' | 'paymentsCredits' | 'interestCharged' | 'previousBalance' | 'transactions'
+  >,
+): number {
+  const statementPayments = (statement.transactions ?? []).reduce((sum, tx) => {
+    return tx.creditCardPayment === true ? sum + tx.amount : sum
+  }, 0)
+  const refundsAndCredits = Math.max(0, statement.paymentsCredits - statementPayments)
+  const appliedToThisCycle = Math.max(0, statementPayments - Math.max(0, statement.previousBalance))
+  return Math.max(
+    0,
+    Math.round(
+      (statement.newCharges - refundsAndCredits - appliedToThisCycle + statement.interestCharged) * 100,
+    ) / 100,
+  )
+}
+
+function monthKey(year: number, month: number): string {
+  return `${year}-${String(month + 1).padStart(2, '0')}`
+}
+
+function isPayWithCardForMonth(bill: RecurringBill, year: number, month: number): boolean {
+  return bill.creditCardMonths?.includes(monthKey(year, month)) ?? false
+}
+
+export function isProjectedBillTransaction(tx: Pick<Transaction, 'id'>): boolean {
+  return tx.id.startsWith(PROJECTED_BILL_ID_PREFIX)
+}
+
+function projectedBillTransactionId(billId: string, dueDate: Date): string {
+  const y = dueDate.getFullYear()
+  const m = String(dueDate.getMonth() + 1).padStart(2, '0')
+  const d = String(dueDate.getDate()).padStart(2, '0')
+  return `${PROJECTED_BILL_ID_PREFIX}${billId}:${y}-${m}-${d}`
+}
+
+/**
+ * Pay-with-card bills due inside the statement window that are not yet posted
+ * as a card charge (or any payment for that bill) in the period.
+ */
+export function projectedCardBillsInStatementPeriod(
+  bills: RecurringBill[],
+  transactions: Transaction[],
+  card: CreditCard,
+  statementDate: Date,
+): ProjectedStatementBill[] {
+  const period = computeStatementPeriod(
+    card,
+    statementDate.getFullYear(),
+    statementDate.getMonth(),
+  )
+  const startMs = startOfLocalDay(period.startDate).getTime()
+  const endMs = new Date(period.endDate)
+  endMs.setHours(23, 59, 59, 999)
+  const end = endMs.getTime()
+
+  const cursor = new Date(period.startDate.getFullYear(), period.startDate.getMonth(), 1)
+  const lastMonth = new Date(period.endDate.getFullYear(), period.endDate.getMonth(), 1)
+  const lines: ProjectedStatementBill[] = []
+
+  while (cursor.getTime() <= lastMonth.getTime()) {
+    const year = cursor.getFullYear()
+    const month = cursor.getMonth()
+    for (const bill of bills) {
+      if (!bill.active || !isBillDueInMonth(bill, year, month)) continue
+      if (!isPayWithCardForMonth(bill, year, month)) continue
+      const dueDate = dueDateForMonth(year, month, bill.dueDay)
+      const dueMs = dueDate.getTime()
+      if (dueMs < startMs || dueMs > end) continue
+
+      const alreadyPosted = transactions.some((tx) => {
+        if (tx.recurringBillId !== bill.id) return false
+        if (isProjectedBillTransaction(tx)) return false
+        const t = new Date(tx.occurredAt).getTime()
+        return Number.isFinite(t) && t >= startMs && t <= end
+      })
+      if (alreadyPosted) continue
+
+      const id = projectedBillTransactionId(bill.id, dueDate)
+      if (lines.some((line) => projectedBillTransactionId(line.billId, line.dueDate) === id)) continue
+
+      lines.push({
+        billId: bill.id,
+        name: bill.name,
+        amount: bill.amount,
+        dueDate,
+        category: bill.category,
+        creditCardId: card.id,
+      })
+    }
+    cursor.setMonth(cursor.getMonth() + 1)
+  }
+
+  return lines.sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())
+}
+
+export function projectedBillToTransaction(line: ProjectedStatementBill, userId = ''): Transaction {
+  const occurredAt = line.dueDate.toISOString()
+  return {
+    id: projectedBillTransactionId(line.billId, line.dueDate),
+    userId,
+    type: 'bill',
+    amount: line.amount,
+    category: line.category,
+    description: line.name,
+    occurredAt,
+    createdAt: occurredAt,
+    recurringBillId: line.billId,
+    creditCardId: line.creditCardId,
+  }
+}
+
+/** Prepend projected pay-with-card bills ahead of posted statement rows. */
+export function withProjectedStatementTransactions(
+  statement: CreditCardStatement,
+  bills: RecurringBill[],
+  transactions: Transaction[],
+): CreditCardStatement {
+  const projected = projectedCardBillsInStatementPeriod(
+    bills,
+    transactions,
+    statement.card,
+    statement.statementDate,
+  )
+  if (projected.length === 0) {
+    const withoutProjected = statement.transactions.filter((tx) => !isProjectedBillTransaction(tx))
+    if (withoutProjected.length === statement.transactions.length) return statement
+    return { ...statement, transactions: withoutProjected }
+  }
+
+  const posted = statement.transactions.filter((tx) => !isProjectedBillTransaction(tx))
+  const synthetic = projected.map((line) => projectedBillToTransaction(line))
+  return {
+    ...statement,
+    transactions: [...synthetic, ...posted],
+  }
+}
+
+export function enrichStatementsWithProjectedBills(
+  statements: CreditCardStatement[],
+  bills: RecurringBill[],
+  transactions: Transaction[],
+): CreditCardStatement[] {
+  if (bills.length === 0) {
+    return statements.map((statement) => ({
+      ...statement,
+      transactions: statement.transactions.filter((tx) => !isProjectedBillTransaction(tx)),
+    }))
+  }
+  return statements.map((statement) =>
+    withProjectedStatementTransactions(statement, bills, transactions),
+  )
+}
+
+function cycleMinimumPayment(card: CreditCard, cycleAmount: number): number {
+  if (cycleAmount <= 0) return 0
+  const override = getMinimumPaymentOverride(card)
+  if (override !== undefined) {
+    return Math.min(cycleAmount, override)
+  }
+  if (card.apr && card.apr > 0) {
+    return computeMinimumPaymentWithInterest(cycleAmount, card.apr)
+  }
+  return Math.min(cycleAmount, Math.max(cycleAmount * 0.03, 100))
+}
 
 /**
  * A virtual recurring bill representing a credit card payment.
@@ -55,21 +252,33 @@ export interface ReminderInstallmentLine {
 
 /**
  * Generate virtual recurring bills for credit card payments.
- * One per active card with a statement balance > 0.
+ * Amount is this cycle only: period charges − credits + interest + projected
+ * pay-with-card bills (excludes prior unpaid balance).
  */
 export function generateCreditCardPaymentBills(
   cards: CreditCard[],
   statements: CreditCardStatement[],
+  recurringBills: RecurringBill[] = [],
+  transactions: Transaction[] = [],
 ): CreditCardPaymentBill[] {
-  const bills: CreditCardPaymentBill[] = []
+  const paymentBills: CreditCardPaymentBill[] = []
 
   for (const statement of statements) {
     const card = cards.find((candidate) => candidate.id === statement.card.id)
     if (!card) continue
     if (!card.active) continue
 
-    // Only create a payment bill if there's a balance to pay
-    if (statement.statementBalance <= 0) continue
+    const projected = projectedCardBillsInStatementPeriod(
+      recurringBills,
+      transactions,
+      card,
+      statement.statementDate,
+    )
+    const projectedTotal = Math.round(
+      projected.reduce((sum, line) => sum + line.amount, 0) * 100,
+    ) / 100
+    const amount = Math.round((cycleStatementPaymentAmount(statement) + projectedTotal) * 100) / 100
+    if (amount <= 0) continue
 
     const dueDate = new Date(statement.dueDate)
     const scheduledDueDate = new Date(dueDate)
@@ -84,7 +293,7 @@ export function generateCreditCardPaymentBills(
     }
     const recommendedPaymentDate = previousPhilippineBankingDay(dueDate, 3)
     const installments = statement.transactions
-      .filter((tx) => typeof tx.installmentNumber === 'number')
+      .filter((tx) => typeof tx.installmentNumber === 'number' && !isProjectedBillTransaction(tx))
       .map((tx) => ({
         label: tx.description,
         amount: tx.amount,
@@ -92,13 +301,13 @@ export function generateCreditCardPaymentBills(
         ...(typeof tx.installmentTerm === 'number' ? { term: tx.installmentTerm } : {}),
       }))
 
-    bills.push({
+    paymentBills.push({
       id: `cc-payment:${card.id}:${statement.statementDate.toISOString().slice(0, 10)}`,
       cardId: card.id,
       cardName: card.name,
       lastFour: card.lastFour,
-      amount: statement.statementBalance,
-      minimumPayment: statement.minimumPayment,
+      amount,
+      minimumPayment: cycleMinimumPayment(card, amount),
       dueDate,
       scheduledDueDate: recommendedPaymentDate,
       dueDay: recommendedPaymentDate.getDate(),
@@ -109,7 +318,7 @@ export function generateCreditCardPaymentBills(
     })
   }
 
-  return bills
+  return paymentBills
 }
 
 function sameMonth(date: Date, year: number, month: number): boolean {
@@ -268,6 +477,180 @@ export function creditLimitsAsOfDay(
   return { limits, cardBills: roundedBills }
 }
 
+/** Combined available credit as of a day, ignoring one bill's pay-with-card flag. */
+export function availableCreditWithoutCardBill(
+  cards: CreditCard[],
+  cardTransactions: Transaction[],
+  plans: CardInstallment[],
+  year: number,
+  month: number,
+  day: number,
+  reminders: BillReminder[],
+  billId: string,
+): number {
+  if (cards.length === 0) return 0
+  const asOf = creditLimitsAsOfDay(
+    cards,
+    cardTransactions,
+    plans,
+    year,
+    month,
+    day,
+    reminders.filter((reminder) => reminder.bill.id !== billId),
+  )
+  return Math.max(
+    0,
+    Math.round((asOf.limits.reduce((sum, limit) => sum + limit.available, 0) - asOf.cardBills) * 100) / 100,
+  )
+}
+
+/** True when a card charge of `amount` would be authorized against `availableWithoutBill`. */
+export function billFitsOnAvailableCredit(amount: number, availableWithoutBill: number): boolean {
+  return amount <= Math.max(0, availableWithoutBill) + 0.005
+}
+
+export interface CalendarCardLoan {
+  id: string
+  cardId: string
+  cardName: string
+  lastFour: string
+  remaining: number
+  minimumRemaining: number
+}
+
+export interface CreditCapProjection {
+  current: number
+  incoming: number
+  projected: number
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+function combinedAvailableCredit(asOf: { limits: CalendarCreditLimit[]; cardBills: number }): number {
+  return Math.max(
+    0,
+    roundMoney(asOf.limits.reduce((sum, limit) => sum + limit.available, 0) - asOf.cardBills),
+  )
+}
+
+function paidTowardStatement(
+  bill: Pick<CreditCardPaymentBill, 'cardId' | 'statementDate'>,
+  transactions: Transaction[],
+): number {
+  return roundMoney(paymentsAfterStatement(bill, transactions).reduce((sum, tx) => sum + tx.amount, 0))
+}
+
+/** Unpaid card statements due on or before this calendar day. */
+export function cardLoansDueByDay(
+  bills: CreditCardPaymentBill[],
+  transactions: Transaction[],
+  year: number,
+  month: number,
+  day: number,
+): CalendarCardLoan[] {
+  const asOf = new Date(year, month, day, 23, 59, 59, 999)
+  const through = transactions.filter((tx) => {
+    const time = new Date(tx.occurredAt).getTime()
+    return Number.isFinite(time) && time <= asOf.getTime()
+  })
+
+  const loans: CalendarCardLoan[] = []
+  for (const bill of bills) {
+    if (bill.installmentsOnly) continue
+    const due = bill.scheduledDueDate
+    if (due.getFullYear() !== year || due.getMonth() !== month || due.getDate() > day) continue
+    const paid = paidTowardStatement(bill, through)
+    const remaining = roundMoney(Math.max(0, bill.amount - paid))
+    if (remaining <= 0.001) continue
+    const minimum = typeof bill.minimumPayment === 'number'
+      ? Math.min(Math.max(0, bill.minimumPayment), bill.amount)
+      : bill.amount
+    loans.push({
+      id: bill.id,
+      cardId: bill.cardId,
+      cardName: bill.cardName,
+      lastFour: bill.lastFour,
+      remaining,
+      minimumRemaining: roundMoney(Math.max(0, Math.min(remaining, minimum - paid))),
+    })
+  }
+  return loans
+}
+
+function simulatedCardPayments(
+  loans: CalendarCardLoan[],
+  year: number,
+  month: number,
+  day: number,
+  paymentByCardId: Record<string, number>,
+): Transaction[] {
+  const occurredAt = new Date(year, month, day, 12, 0, 0, 0).toISOString()
+  const payments: Transaction[] = []
+  for (const loan of loans) {
+    const requested = paymentByCardId[loan.cardId]
+    if (typeof requested !== 'number' || !Number.isFinite(requested) || requested <= 0.001) continue
+    const amount = roundMoney(Math.min(loan.remaining, requested))
+    if (amount <= 0.001) continue
+    payments.push({
+      id: `projection:${loan.id}`,
+      userId: '',
+      type: 'bill',
+      amount,
+      category: 'Credit card payment',
+      description: 'Projected card payment',
+      occurredAt,
+      createdAt: occurredAt,
+      creditCardId: loan.cardId,
+      creditCardPayment: true,
+    })
+  }
+  return payments
+}
+
+/**
+ * Available credit if the given card payments posted on this day.
+ * Incoming is the limit those payments would restore.
+ */
+export function projectedCreditAfterPayments(
+  cards: CreditCard[],
+  cardTransactions: Transaction[],
+  plans: CardInstallment[],
+  year: number,
+  month: number,
+  day: number,
+  reminders: BillReminder[],
+  ccPaymentBills: CreditCardPaymentBill[],
+  paymentByCardId: Record<string, number>,
+): CreditCapProjection {
+  const currentAsOf = creditLimitsAsOfDay(cards, cardTransactions, plans, year, month, day, reminders)
+  const current = combinedAvailableCredit(currentAsOf)
+  const loans = cardLoansDueByDay(ccPaymentBills, cardTransactions, year, month, day)
+  if (loans.length === 0) {
+    return { current, incoming: 0, projected: current }
+  }
+  const simulated = simulatedCardPayments(loans, year, month, day, paymentByCardId)
+  if (simulated.length === 0) {
+    return { current, incoming: 0, projected: current }
+  }
+  const projectedAsOf = creditLimitsAsOfDay(
+    cards,
+    [...cardTransactions, ...simulated],
+    plans,
+    year,
+    month,
+    day,
+    reminders,
+  )
+  const projected = combinedAvailableCredit(projectedAsOf)
+  return {
+    current,
+    incoming: roundMoney(Math.max(0, projected - current)),
+    projected,
+  }
+}
+
 /**
  * Cash to hold back for this statement.
  * Nothing paid yet: the statement balance, since it may still be paid in full.
@@ -362,6 +745,7 @@ export function creditCardBillToReminder(
     creditCardId: ccBill.cardId,
     cardColor: ccBill.color,
     cashStillDue,
+    ...(typeof ccBill.minimumPayment === 'number' ? { minimumPayment: ccBill.minimumPayment } : {}),
     ...(minimumSettled ? { minimumSettled: true } : {}),
     ...(ccBill.installments ? { installments: ccBill.installments } : {}),
   }

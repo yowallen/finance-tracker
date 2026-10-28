@@ -16,6 +16,10 @@ import type {
 } from '../types/recurringBill'
 import type { CreditCard } from '../types/creditCard'
 import type { CreditCardStatement, PaymentAllocationPlan } from '../types/creditCard'
+import type { CardInstallment } from '../types/cardInstallment'
+import type { Transaction } from '../types/transaction'
+import { availableCreditWithoutCardBill, billFitsOnAvailableCredit } from '../services/creditCardBills'
+import { creditCardPayToggle } from '../lib/creditCardPayToggle'
 import { PH_BILLER_PRESETS, type PhBillerPreset } from '../data/phBillerPresets'
 import { LoadingState } from './LoadingState'
 
@@ -32,6 +36,8 @@ interface BillRemindersProps {
   onDelete: (bill: RecurringBill) => Promise<void>
   creditCards: CreditCard[]
   statements: CreditCardStatement[]
+  cardActivity: Transaction[]
+  installmentPlans: CardInstallment[]
   onApplyAllocation: (plan: PaymentAllocationPlan) => Promise<void>
   onMarkPaid: (
     reminder: BillReminder,
@@ -119,6 +125,8 @@ export function BillReminders({
   onDelete,
   creditCards,
   statements,
+  cardActivity,
+  installmentPlans,
   onApplyAllocation,
   onMarkPaid,
 }: BillRemindersProps) {
@@ -156,16 +164,18 @@ export function BillReminders({
     (reminder) => reminder.isCreditCardPayment && reminder.status !== 'paid',
   ).length
 
-  const paymentStatement = paymentReminder?.isCreditCardPayment && paymentReminder.creditCardId
-    ? statements.find((statement) => statement.card.id === paymentReminder.creditCardId) ?? null
-    : null
-
-  const paymentFullAmount = paymentReminder
-    ? (paymentStatement?.statementBalance ?? paymentReminder.bill.amount)
-    : 0
-  const paymentMinimumAmount = paymentStatement
-    ? Math.min(paymentFullAmount, Math.max(0, paymentStatement.minimumPayment))
+  const paymentFullAmount = paymentReminder?.bill.amount ?? 0
+  const paymentMinimumAmount = paymentReminder?.isCreditCardPayment
+    ? Math.min(
+      paymentFullAmount,
+      Math.max(0, paymentReminder.minimumPayment ?? paymentFullAmount),
+    )
     : paymentFullAmount
+  const paymentCardHeadroom = paymentReminder ? headroomForBill(paymentReminder) : 0
+  const cardPaymentFits = paymentReminder
+    ? paymentReminder.isCreditCardPayment
+      || billFitsOnAvailableCredit(paymentReminder.bill.amount, paymentCardHeadroom)
+    : false
 
   const resolvedPaymentAmount = (() => {
     if (!paymentReminder) return 0
@@ -284,7 +294,9 @@ export function BillReminders({
       : null
 
     const isLoanBill = reminder.bill.category === 'Loan'
-    const shouldUseCard = !isLoanBill && (
+    const cardFits = reminder.isCreditCardPayment
+      || billFitsOnAvailableCredit(reminder.bill.amount, headroomForBill(reminder))
+    const shouldUseCard = !isLoanBill && cardFits && (
       reminder.payWithCreditCard === true
       || reminder.isCreditCardPayment === true
       || Boolean(reminder.creditCardId)
@@ -293,12 +305,9 @@ export function BillReminders({
       ? reminder.creditCardId
       : creditCards.find((card) => card.active)?.id ?? creditCards[0]?.id ?? ''
 
-    const statement = reminder.isCreditCardPayment && reminder.creditCardId
-      ? statements.find((item) => item.card.id === reminder.creditCardId)
-      : null
-    const fullAmount = statement?.statementBalance ?? reminder.bill.amount
-    const minimumAmount = statement
-      ? Math.min(fullAmount, Math.max(0, statement.minimumPayment))
+    const fullAmount = reminder.bill.amount
+    const minimumAmount = reminder.isCreditCardPayment
+      ? Math.min(fullAmount, Math.max(0, reminder.minimumPayment ?? fullAmount))
       : fullAmount
 
     setPaymentReminder(reminder)
@@ -321,7 +330,7 @@ export function BillReminders({
       if (paymentAmountMode === 'full') {
         if (resolvedPaymentAmount + 0.001 < paymentFullAmount) {
           setPaymentAmountError(
-            `Pay full has to cover the statement balance (${formatMoney(paymentFullAmount)}).`,
+            `Pay full has to cover the cycle amount (${formatMoney(paymentFullAmount)}).`,
           )
           return
         }
@@ -339,6 +348,13 @@ export function BillReminders({
           return
         }
       }
+    }
+
+    if (paymentMethod === 'card' && !paymentReminder.isCreditCardPayment && !cardPaymentFits) {
+      setPaymentAmountError(
+        `Not enough available credit (${formatMoney(paymentCardHeadroom)}) for this bill.`,
+      )
+      return
     }
 
     setPayingId(paymentReminder.bill.id)
@@ -392,11 +408,26 @@ export function BillReminders({
 
   /** Toggle whether a bill for the current viewed month should be paid with a credit card.
    *  When enabled, the bill is excluded from daily balance/cash flow computations. */
+  function headroomForBill(reminder: BillReminder): number {
+    if (creditCards.length === 0) return 0
+    return availableCreditWithoutCardBill(
+      creditCards,
+      cardActivity,
+      installmentPlans,
+      year,
+      month,
+      reminder.dueDate.getDate(),
+      reminders,
+      reminder.bill.id,
+    )
+  }
+
   async function handleToggleCreditCardPayment(reminder: BillReminder) {
     const bill = reminder.bill
     const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`
     const currentMonths = bill.creditCardMonths ?? []
     const isEnabled = currentMonths.includes(monthKey)
+    if (!isEnabled && creditCardPayToggle(reminder, headroomForBill(reminder)).disabled) return
     const updatedMonths = isEnabled
       ? currentMonths.filter((m) => m !== monthKey)
       : [...currentMonths, monthKey]
@@ -602,7 +633,9 @@ export function BillReminders({
         </p>
       ) : (
         <ul className="reminder-list">
-          {reminders.map((reminder) => (
+          {reminders.map((reminder) => {
+            const cardToggle = creditCardPayToggle(reminder, headroomForBill(reminder))
+            return (
             <li
               key={reminder.bill.id}
               data-bill-id={reminder.bill.id}
@@ -654,18 +687,14 @@ export function BillReminders({
                       type="button"
                       className={`icon-btn icon-btn--cc ${reminder.payWithCreditCard ? 'active' : ''}`}
                       onClick={() => void handleToggleCreditCardPayment(reminder)}
-                      disabled={reminder.bill.category === 'Loan' || reminder.status === 'paid' || payingId === reminder.bill.id}
-                      aria-label={reminder.bill.category === 'Loan'
-                        ? 'Loans cannot be paid with credit card'
-                        : reminder.payWithCreditCard
-                          ? 'Remove credit card payment flag'
-                          : 'Mark as paid with credit card (excluded from daily balance)'}
+                      disabled={
+                        reminder.status === 'paid'
+                        || payingId === reminder.bill.id
+                        || cardToggle.disabled
+                      }
+                      aria-label={cardToggle.label}
                       aria-pressed={reminder.bill.category === 'Loan' ? false : reminder.payWithCreditCard}
-                      title={reminder.bill.category === 'Loan'
-                        ? 'Loans cannot be paid with a credit card.'
-                        : reminder.payWithCreditCard
-                          ? 'This bill is flagged as paid with credit card. Click to remove flag.'
-                          : 'Flag this bill to be paid with credit card (excluded from daily balance)'}
+                      title={cardToggle.title}
                     >
                       <CreditCardIcon aria-hidden="true" />
                     </button>
@@ -708,7 +737,7 @@ export function BillReminders({
                 </div>
               </div>
             </li>
-          ))}
+          )})}
         </ul>
       )}
 
@@ -829,13 +858,19 @@ export function BillReminders({
                   type="button"
                   className={`payment-method-card ${paymentMethod === 'card' ? 'selected' : ''}`}
                   onClick={() => {
-                    if (paymentReminder?.bill.category !== 'Loan') {
+                    if (paymentReminder?.bill.category !== 'Loan' && cardPaymentFits) {
                       setPaymentMethod('card')
                     }
                   }}
-                  disabled={paymentReminder?.bill.category === 'Loan' || creditCards.length === 0}
-                  aria-disabled={paymentReminder?.bill.category === 'Loan'}
-                  title={paymentReminder?.bill.category === 'Loan' ? 'Loans cannot be paid with a credit card.' : undefined}
+                  disabled={paymentReminder?.bill.category === 'Loan' || creditCards.length === 0 || !cardPaymentFits}
+                  aria-disabled={paymentReminder?.bill.category === 'Loan' || !cardPaymentFits}
+                  title={
+                    paymentReminder?.bill.category === 'Loan'
+                      ? 'Loans cannot be paid with a credit card.'
+                      : !cardPaymentFits
+                        ? `Not enough available credit (${formatMoney(paymentCardHeadroom)}) for this ${formatMoney(paymentReminder.bill.amount)} bill.`
+                        : undefined
+                  }
                 >
                   <span className="payment-method-card-icon card"><CreditCardIcon className="payment-method-svg" aria-hidden="true" /></span>
                   <span className="payment-method-card-content">

@@ -62,6 +62,8 @@ export interface BillReminder {
    * minimum keeps the unpaid statement on the card instead of taking it from income.
    */
   cashStillDue?: number
+  /** Cycle minimum for a credit card payment reminder (excludes prior unpaid balance). */
+  minimumPayment?: number
   /** True when this credit card cycle was settled by the minimum, not the full statement. */
   minimumSettled?: boolean
   /** True when this bill is flagged to be paid with a credit card for the viewed month.

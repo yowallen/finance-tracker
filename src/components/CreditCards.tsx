@@ -31,7 +31,8 @@ import { CreditLimitBar } from './CreditLimitBar'
 import { LoadingState } from './LoadingState'
 import { UtilizationChart } from './UtilizationChart'
 import { formatDate, formatMoney } from '../lib/format'
-import { computePointsForTransaction, computeStatementPeriod, getCurrentCashbackForTransaction, getNextBillingCycleBalance, groupCreditCards, projectInterest, summarizeCardCashback, syncSharedLimitMembership } from '../services/creditCards'
+import { computePointsForTransaction, computeStatementPeriod, getCurrentCashbackForTransaction, getNextBillingCycleBalance, groupCreditCards, isFinanceChargeTransaction, projectInterest, summarizeCardCashback, syncSharedLimitMembership } from '../services/creditCards'
+import { isProjectedBillTransaction } from '../services/creditCardBills'
 import { supportsBpiCashFeatures } from '../services/cardInstallments'
 import type { CardInstallment } from '../types/cardInstallment'
 import { installmentLabel, madnessShare } from '../types/cardInstallment'
@@ -566,24 +567,22 @@ export function CreditCards({
                           <strong className="cc-card-stat-value">{formatMoney(statement.availableCredit)}</strong>
                         </div>
                         {card.apr && card.apr > 0 && (
-                          <>
-                            <div className="cc-card-stat">
-                              <span className="cc-card-stat-label">
-                                <BarChart2 aria-hidden="true" />
-                                APR
-                              </span>
-                              <strong className="cc-card-stat-value">{card.apr.toFixed(2)}%</strong>
-                            </div>
-                            {statement.interestCharged > 0 && (
-                              <div className="cc-card-stat">
-                                <span className="cc-card-stat-label">
-                                  <TrendingUp aria-hidden="true" />
-                                  Interest
-                                </span>
-                                <strong className="cc-card-stat-value danger">{formatMoney(statement.interestCharged)}</strong>
-                              </div>
-                            )}
-                          </>
+                          <div className="cc-card-stat">
+                            <span className="cc-card-stat-label">
+                              <BarChart2 aria-hidden="true" />
+                              APR
+                            </span>
+                            <strong className="cc-card-stat-value">{card.apr.toFixed(2)}%</strong>
+                          </div>
+                        )}
+                        {statement.interestCharged > 0.005 && (
+                          <div className="cc-card-stat">
+                            <span className="cc-card-stat-label">
+                              <TrendingUp aria-hidden="true" />
+                              Interest
+                            </span>
+                            <strong className="cc-card-stat-value danger">{formatMoney(statement.interestCharged)}</strong>
+                          </div>
                         )}
                         {pool.cards.map((member) => {
                           const memberTransactions = statement.transactions.filter((tx) => tx.creditCardId === member.id)
@@ -784,13 +783,19 @@ export function CreditCards({
                                     <ul className="cc-history-list">
                                       {rows.map((transaction) => {
                                         const isPayment = transaction.creditCardPayment === true
-                                        const chargeLabel = typeof transaction.installmentNumber === 'number'
+                                        const isProjected = isProjectedBillTransaction(transaction)
+                                        const isFinanceCharge = isFinanceChargeTransaction(transaction)
+                                        const chargeLabel = isProjected
+                                          ? 'Upcoming'
+                                          : isFinanceCharge
+                                          ? 'Interest'
+                                          : typeof transaction.installmentNumber === 'number'
                                           ? `Installment ${transaction.installmentNumber}/${transaction.installmentTerm ?? '?'}`
                                           : transaction.cashAdvance
                                             ? 'Cash advance'
                                             : 'Charge'
                                         const chargedCard = pool.cards.find((item) => item.id === transaction.creditCardId) ?? member
-                                        const pointsValue = !isPayment
+                                        const pointsValue = !isPayment && !isProjected && !isFinanceCharge
                                           ? computePointsForTransaction(chargedCard, {
                                               type: transaction.type,
                                               amount: transaction.amount,
@@ -803,7 +808,7 @@ export function CreditCards({
                                               installmentPlanId: transaction.installmentPlanId,
                                             })
                                           : 0
-                                        const cashbackValue = !isPayment
+                                        const cashbackValue = !isPayment && !isProjected && !isFinanceCharge
                                           ? getCurrentCashbackForTransaction(chargedCard, {
                                               id: transaction.id,
                                               occurredAt: transaction.occurredAt,
@@ -819,7 +824,7 @@ export function CreditCards({
                                             }, allTransactions)
                                           : 0
                                         return (
-                                          <li key={transaction.id} className="cc-history-item">
+                                          <li key={transaction.id} className={`cc-history-item${isProjected ? ' upcoming' : ''}`}>
                                             <div className="cc-history-main">
                                               <strong>{transaction.description.trim() || transaction.category}</strong>
                                               <div className="cc-history-meta">

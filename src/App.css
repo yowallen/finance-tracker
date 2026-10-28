@@ -2836,6 +2836,59 @@ html[data-theme='light'] .calendar-detail-item {
   font-variant-numeric: tabular-nums;
 }
 
+.calendar-credit-incoming {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.7rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+
+.calendar-credit-incoming .stat-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.calendar-credit-min-row {
+  align-items: center;
+}
+
+.calendar-credit-min {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.calendar-credit-min-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-credit-min .money-field {
+  width: 5.25rem;
+  flex: 0 0 5.25rem;
+  min-height: 1.85rem;
+}
+
+.calendar-credit-min .money-field-sign {
+  padding-left: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.calendar-credit-min .money-field input {
+  padding: 0 0.4rem 0 0.2rem;
+  font-size: 0.82rem;
+  text-align: right;
+}
+
 .calendar-detail-main {
   min-width: 0;
   flex: 1;
