@@ -745,6 +745,8 @@ export function getStatementTransactions(
 /**
  * Compute the live balance from every linked charge and payment through the
  * selected month, regardless of statement period.
+ * Income transactions with installmentPlanId (Credit-to-Cash proceeds) are excluded
+ * because they represent cash received, not a payment to the card.
  */
 export function computeOutstandingBalance(
   card: CreditCard,
@@ -760,9 +762,12 @@ export function computeOutstandingBalance(
     const occurredAt = new Date(tx.occurredAt).getTime()
     if (!Number.isFinite(occurredAt) || occurredAt > endOfMonth) continue
 
+    // Credit-to-Cash proceeds (income with installmentPlanId) are not payments to the card
+    const isInstallmentProceeds = tx.type === 'income' && typeof tx.installmentPlanId === 'string'
+
     if (
       tx.creditCardPayment === true ||
-      tx.type === 'income' ||
+      (tx.type === 'income' && !isInstallmentProceeds) ||
       (tx.type === 'savings' && tx.savingsDirection === 'withdraw')
     ) {
       balance -= tx.amount
@@ -1106,16 +1111,70 @@ function applyInstallmentLimits(
     billedRegularPrincipal += Math.max(0, summary.plan.principal - summary.unbilledPrincipal) * (1 - share)
   }
 
+  // Service fees for installment plans (category 'Fee' with installmentPlanId but no installmentNumber)
+  // are treated like installment charges for limit allocation purposes
+  function isInstallmentServiceFee(tx: Transaction): boolean {
+    return tx.category === 'Fee' && typeof tx.installmentPlanId === 'string' && typeof tx.installmentNumber !== 'number'
+  }
+
   let creditBalance = outstandingBalance
   if (shareByPlanId.size > 0) {
     const regularShareOnly = allTransactions.map((tx) => {
-      const share = isInstallmentChargeTx(tx) && tx.installmentPlanId ? shareByPlanId.get(tx.installmentPlanId) : undefined
+      let share: number | undefined
+      if (isInstallmentChargeTx(tx) && tx.installmentPlanId) {
+        share = shareByPlanId.get(tx.installmentPlanId)
+      } else if (isInstallmentServiceFee(tx) && tx.installmentPlanId) {
+        share = shareByPlanId.get(tx.installmentPlanId)
+      }
       return share === undefined ? tx : { ...tx, amount: tx.amount * (1 - share) }
     })
     creditBalance = members.reduce(
       (sum, member) => sum + computeOutstandingBalance(member, regularShareOnly, year, month),
       0,
     )
+
+    // Add service fees for Madness plans to unbilledMadness so they're reflected in madnessUsedEffective
+    for (const tx of allTransactions) {
+      if (isInstallmentServiceFee(tx) && tx.installmentPlanId && relevantPlanIds.has(tx.installmentPlanId)) {
+        const share = shareByPlanId.get(tx.installmentPlanId) ?? 0
+        if (share > 0) {
+          unbilledMadness += tx.amount * share
+        }
+      }
+    }
+  }
+
+  // Calculate the installment-only portion of the outstanding balance
+  // (exclude service fees and other non-installment charges)
+  function computeInstallmentOutstandingBalance(
+    members: CreditCard[],
+    allTransactions: Transaction[],
+    year: number,
+    month: number,
+    relevantPlanIds: Set<string>,
+    shareByPlanId: Map<string, number>,
+  ): number {
+    const ids = new Set(members.map((member) => member.id))
+    const endOfMonth = new Date(year, month + 1, 0, 23, 59, 59, 999).getTime()
+    let balance = 0
+    for (const tx of allTransactions) {
+      if (!tx.creditCardId || !ids.has(tx.creditCardId)) continue
+      const occurredAt = new Date(tx.occurredAt).getTime()
+      if (!Number.isFinite(occurredAt) || occurredAt > endOfMonth) continue
+
+      // Only include actual installment charges (with installmentNumber), not service fees
+      const isInstallment = isInstallmentChargeTx(tx) && tx.installmentPlanId && relevantPlanIds.has(tx.installmentPlanId)
+
+      if (isInstallment) {
+        const share = shareByPlanId.get(tx.installmentPlanId!) ?? 0
+        if (tx.creditCardPayment === true || tx.type === 'income') {
+          balance -= tx.amount * (1 - share)
+        } else {
+          balance += tx.amount * (1 - share)
+        }
+      }
+    }
+    return balance
   }
 
   const billedRegularInstallments = regularInstallmentChargesThrough(
@@ -1126,7 +1185,17 @@ function applyInstallmentLimits(
     relevantPlanIds,
     shareByPlanId,
   )
-  const unpaidInstallments = Math.min(billedRegularInstallments, Math.max(0, creditBalance))
+
+  // Use installment-only balance for unpaid installment calculation
+  const installmentOutstandingBalance = computeInstallmentOutstandingBalance(
+    members,
+    allTransactions,
+    year,
+    month,
+    relevantPlanIds,
+    shareByPlanId,
+  )
+  const unpaidInstallments = Math.min(billedRegularInstallments, Math.max(0, installmentOutstandingBalance))
   const unpaidBilledPrincipal = billedRegularInstallments > 0
     ? billedRegularPrincipal * (unpaidInstallments / billedRegularInstallments)
     : 0
@@ -1178,9 +1247,12 @@ export function computeStatement(
   let paymentsCredits = 0
 
   for (const tx of periodTransactions) {
+    // Credit-to-Cash proceeds (income with installmentPlanId) are not payments to the card
+    const isInstallmentProceeds = tx.type === 'income' && typeof tx.installmentPlanId === 'string'
+
     if (tx.creditCardPayment === true) {
       paymentsCredits += tx.amount
-    } else if (tx.type === 'income' || (tx.type === 'savings' && tx.savingsDirection === 'withdraw')) {
+    } else if ((tx.type === 'income' && !isInstallmentProceeds) || (tx.type === 'savings' && tx.savingsDirection === 'withdraw')) {
       paymentsCredits += tx.amount
     } else if (tx.type === 'expense' || tx.type === 'bill') {
       newCharges += tx.amount
@@ -1295,9 +1367,12 @@ export function computePoolStatement(
   let newCharges = 0
   let paymentsCredits = 0
   for (const tx of periodTransactions) {
+    // Credit-to-Cash proceeds (income with installmentPlanId) are not payments to the card
+    const isInstallmentProceeds = tx.type === 'income' && typeof tx.installmentPlanId === 'string'
+
     if (tx.creditCardPayment === true) {
       paymentsCredits += tx.amount
-    } else if (tx.type === 'income' || (tx.type === 'savings' && tx.savingsDirection === 'withdraw')) {
+    } else if ((tx.type === 'income' && !isInstallmentProceeds) || (tx.type === 'savings' && tx.savingsDirection === 'withdraw')) {
       paymentsCredits += tx.amount
     } else if (tx.type === 'expense' || tx.type === 'bill') {
       newCharges += tx.amount
@@ -1310,7 +1385,9 @@ export function computePoolStatement(
     if (!tx.creditCardId || !ids.has(tx.creditCardId)) continue
     const t = new Date(tx.occurredAt).getTime()
     if (Number.isNaN(t) || t >= cutoff) continue
-    if (tx.creditCardPayment === true || tx.type === 'income' || (tx.type === 'savings' && tx.savingsDirection === 'withdraw')) {
+    // Credit-to-Cash proceeds (income with installmentPlanId) are not payments to the card
+    const isInstallmentProceeds = tx.type === 'income' && typeof tx.installmentPlanId === 'string'
+    if (tx.creditCardPayment === true || (tx.type === 'income' && !isInstallmentProceeds) || (tx.type === 'savings' && tx.savingsDirection === 'withdraw')) {
       previousBalance -= tx.amount
     } else if (tx.type === 'expense' || tx.type === 'bill') {
       previousBalance += tx.amount

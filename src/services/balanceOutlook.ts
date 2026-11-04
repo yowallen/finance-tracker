@@ -3,7 +3,7 @@ import {
   isBillDueInMonth,
 } from './recurringBills'
 import { computeMonthlySummary, filterByMonth } from './transactions'
-import { creditCardCashStillDue, type CreditCardPaymentBill } from './creditCardBills'
+import type { CreditCardPaymentBill } from './creditCardBills'
 import type { RecurringBill } from '../types/recurringBill'
 import type { Transaction } from '../types/transaction'
 import { isCashIncome } from '../types/transaction'
@@ -17,45 +17,6 @@ function isBillPaidWithCreditCard(bill: RecurringBill, year: number, month: numb
 /** Checks if a transaction is a credit card payment (bill type with creditCardPayment flag). */
 function isCreditCardPayment(tx: Transaction): boolean {
   return tx.type === 'bill' && tx.creditCardPayment === true
-}
-
-function transactionsThrough(
-  transactions: Transaction[],
-  year: number,
-  month: number,
-  day: number,
-): Transaction[] {
-  const end = new Date(year, month, day, 23, 59, 59, 999).getTime()
-  return transactions.filter((tx) => {
-    const time = new Date(tx.occurredAt).getTime()
-    return Number.isFinite(time) && time <= end
-  })
-}
-
-/**
- * Cash the daily balance holds for card statements treated as loans.
- * Unpaid: the statement. After a minimum payment: nothing extra; the rest
- * stays on the card for the next cycle. Short of the minimum: only the gap.
- */
-function unpaidCreditCardCash(
-  ccPaymentBills: CreditCardPaymentBill[],
-  transactions: Transaction[],
-  year: number,
-  month: number,
-  throughDay?: number,
-): number {
-  let total = 0
-  for (const bill of ccPaymentBills) {
-    if (bill.installmentsOnly) continue
-    const due = bill.scheduledDueDate
-    if (due.getFullYear() !== year || due.getMonth() !== month) continue
-    if (throughDay !== undefined && due.getDate() > throughDay) continue
-    const asOf = throughDay === undefined
-      ? transactions
-      : transactionsThrough(transactions, year, month, throughDay)
-    total += creditCardCashStillDue(bill, asOf)
-  }
-  return Math.round(total * 100) / 100
 }
 
 export interface MonthBalanceOutlook {
@@ -159,9 +120,11 @@ export function computeMonthBalance(
     }
   }
 
-  const unpaidCardCash = unpaidCreditCardCash(dueCcPaymentBills, transactions, year, month)
-  unpaidScheduledBills += unpaidCardCash
-  if (unpaidCardCash > 0.001) unpaidCount += 1
+  // Credit card payments only affect cash flow when actual payment transactions are recorded.
+  // The unpaid statement amount is not held back from the running balance.
+  // const unpaidCardCash = unpaidCreditCardCash(dueCcPaymentBills, transactions, year, month)
+  // unpaidScheduledBills += unpaidCardCash
+  // if (unpaidCardCash > 0.001) unpaidCount += 1
 
   const monthNet =
     summary.income -
@@ -223,10 +186,9 @@ export function computeRunningBalanceForMonth(
   transactions: Transaction[],
   year: number,
   month: number,
-  ccPaymentBills: CreditCardPaymentBill[] = [],
 ): MonthBalanceOutlook {
-  const rows = buildBalanceOutlook(bills, transactions, year, month, 0, ccPaymentBills)
-  return rows[0] ?? computeMonthBalance(bills, transactions, year, month, 0, ccPaymentBills)
+  const rows = buildBalanceOutlook(bills, transactions, year, month, 0)
+  return rows[0] ?? computeMonthBalance(bills, transactions, year, month, 0)
 }
 
 /** Net change within a month using only activity on or before `day`. */
@@ -236,7 +198,6 @@ export function computeMonthNetThroughDay(
   year: number,
   month: number,
   day: number,
-  ccPaymentBills: CreditCardPaymentBill[] = [],
 ): number {
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const clampedDay = Math.min(Math.max(day, 1), daysInMonth)
@@ -291,14 +252,6 @@ export function computeMonthNetThroughDay(
     }
   }
 
-  const unpaidCardCash = unpaidCreditCardCash(
-    ccPaymentBills,
-    transactions,
-    year,
-    month,
-    clampedDay,
-  )
-
   return (
     income +
     savingsWithdrawals -
@@ -306,8 +259,7 @@ export function computeMonthNetThroughDay(
     recordedBills -
     creditCardPayments -
     savingsDeposits -
-    unpaidScheduledBills -
-    unpaidCardCash
+    unpaidScheduledBills
   )
 }
 
@@ -332,7 +284,7 @@ export function computeRunningBalanceForDay(
     running = computeMonthBalance(bills, transactions, y, m, running, ccPaymentBills).runningBalance
   }
 
-  return running + computeMonthNetThroughDay(bills, transactions, year, month, day, ccPaymentBills)
+  return running + computeMonthNetThroughDay(bills, transactions, year, month, day)
 }
 
 export interface AverageDailyBalanceResult {
@@ -351,7 +303,6 @@ function priorMonthRunningBalance(
   transactions: Transaction[],
   year: number,
   month: number,
-  ccPaymentBills: CreditCardPaymentBill[] = [],
 ): number {
   const targetIndex = monthKey(year, month)
   const epoch = earliestMonthIndex(bills, transactions, year, month)
@@ -359,7 +310,7 @@ function priorMonthRunningBalance(
   let running = 0
   for (let index = epoch; index < targetIndex; index += 1) {
     const { year: y, month: m } = fromMonthKey(index)
-    running = computeMonthBalance(bills, transactions, y, m, running, ccPaymentBills).runningBalance
+    running = computeMonthBalance(bills, transactions, y, m, running).runningBalance
   }
   return running
 }
@@ -378,7 +329,6 @@ export function computeAverageDailyBalance(
   year: number,
   month: number,
   throughDay?: number,
-  ccPaymentBills: CreditCardPaymentBill[] = [],
 ): AverageDailyBalanceResult {
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const lastDay =
@@ -386,12 +336,12 @@ export function computeAverageDailyBalance(
       ? daysInMonth
       : Math.min(Math.max(throughDay, 1), daysInMonth)
 
-  const prior = priorMonthRunningBalance(bills, transactions, year, month, ccPaymentBills)
+  const prior = priorMonthRunningBalance(bills, transactions, year, month)
 
   let sum = 0
   let lastDayBalance = prior
   for (let day = 1; day <= lastDay; day += 1) {
-    lastDayBalance = prior + computeMonthNetThroughDay(bills, transactions, year, month, day, ccPaymentBills)
+    lastDayBalance = prior + computeMonthNetThroughDay(bills, transactions, year, month, day)
     sum += lastDayBalance
   }
 

@@ -213,7 +213,6 @@ export function FinanceCalendar({
     year,
     month,
     activeDay,
-    ccPaymentBills,
   )
   const balancePositive = dayRunningBalance >= 0
 
@@ -223,7 +222,6 @@ export function FinanceCalendar({
     year,
     month,
     isCurrentMonth ? today.getDate() : undefined,
-    ccPaymentBills,
   )
   const adbPositive = averageDaily.averageDailyBalance >= 0
   const creditAsOfDay = cards.length === 0

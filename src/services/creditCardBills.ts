@@ -4,7 +4,7 @@ import type { CardInstallment } from '../types/cardInstallment'
 import { installmentLabel } from '../types/cardInstallment'
 import type { RecurringBill, BillReminder, BillReminderStatus } from '../types/recurringBill'
 import type { Transaction } from '../types/transaction'
-import { computeInstallmentSchedule, summarizeCardInstallments } from './cardInstallments'
+import { computeInstallmentSchedule, summarizeCardInstallments, computeCreditToCashServiceFee } from './cardInstallments'
 import {
   computeMinimumPaymentWithInterest,
   computePoolStatement,
@@ -803,6 +803,46 @@ export function upcomingInstallmentReminders(
     const schedule = computeInstallmentSchedule(plan, billingCard)
     const [bookedYear, bookedMonth] = plan.bookedOn.split('-').map(Number)
     const booked = monthIndex(bookedYear, (bookedMonth ?? 1) - 1)
+
+    // Check for Credit-to-Cash service fee (appears on current statement)
+    const serviceFee = computeCreditToCashServiceFee(plan, billingCard)
+    if (serviceFee) {
+      const feeMonth = monthIndex(serviceFee.billingDate.getFullYear(), serviceFee.billingDate.getMonth())
+      if (feeMonth === viewed || feeMonth === viewed + 1) {
+        const feeLabel = `${installmentLabel(plan)} service fee`
+        if (!coveredKeys.has(planReminderKey(billingCard.id, feeLabel, plan.termMonths))) {
+          const period = computeStatementPeriod(billingCard, serviceFee.billingDate.getFullYear(), serviceFee.billingDate.getMonth())
+          const payBy = previousPhilippineBankingDay(period.dueDate, 3)
+          const parent = creditCardBillToReminder(
+            {
+              id: `installment-plan:${plan.id}:service-fee`,
+              cardId: billingCard.id,
+              cardName: billingCard.name,
+              lastFour: billingCard.lastFour,
+              amount: serviceFee.amount,
+              dueDate: period.dueDate,
+              scheduledDueDate: payBy,
+              dueDay: payBy.getDate(),
+              category: 'Credit card payment',
+              color: billingCard.color,
+              statementDate: serviceFee.billingDate,
+              installmentsOnly: true,
+              installments: [{
+                label: feeLabel,
+                amount: serviceFee.amount,
+                number: 0,
+                term: plan.termMonths,
+              }],
+            },
+            year,
+            month,
+            monthTransactions,
+          )
+          reminders.push(...expandInstallmentReminders(parent))
+        }
+      }
+    }
+
     const row = schedule.find((item) => {
       const billed = monthIndex(item.billingDate.getFullYear(), item.billingDate.getMonth())
       return billed === viewed || billed === viewed + 1 || (booked === viewed && item.number === 1)
@@ -812,7 +852,6 @@ export function upcomingInstallmentReminders(
     const label = `${installmentLabel(plan)} installment ${row.number}/${plan.termMonths}`
     if (coveredKeys.has(planReminderKey(billingCard.id, label, plan.termMonths))) continue
 
-    const fee = row.number === 1 ? Math.max(0, plan.processingFee ?? 0) : 0
     const period = computeStatementPeriod(billingCard, row.billingDate.getFullYear(), row.billingDate.getMonth())
     const payBy = previousPhilippineBankingDay(period.dueDate, 3)
     const parent = creditCardBillToReminder(
@@ -821,7 +860,7 @@ export function upcomingInstallmentReminders(
         cardId: billingCard.id,
         cardName: billingCard.name,
         lastFour: billingCard.lastFour,
-        amount: Math.round((row.amount + fee) * 100) / 100,
+        amount: row.amount,
         dueDate: period.dueDate,
         scheduledDueDate: payBy,
         dueDay: payBy.getDate(),
@@ -831,7 +870,7 @@ export function upcomingInstallmentReminders(
         installmentsOnly: true,
         installments: [{
           label,
-          amount: Math.round((row.amount + fee) * 100) / 100,
+          amount: row.amount,
           number: row.number,
           term: plan.termMonths,
         }],

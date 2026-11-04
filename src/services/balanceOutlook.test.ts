@@ -34,7 +34,7 @@ describe('balance outlook', () => {
     expect(balance.runningBalance).toBe(800)
   })
 
-  it('takes an unpaid card statement out of daily cash, then only the minimum after it is paid', () => {
+  it('credit card statement does not reduce running balance until payment is recorded', () => {
     const cardBill: CreditCardPaymentBill = {
       id: 'cc',
       cardId: 'card-1',
@@ -56,8 +56,11 @@ describe('balance outlook', () => {
       creditCardPayment: true,
     }
 
+    // Day 4 (before due): full income available
     expect(computeRunningBalanceForDay([], [income], 2026, 2, 4, [cardBill])).toBe(20000)
-    expect(computeRunningBalanceForDay([], [income], 2026, 2, 5, [cardBill])).toBe(10000)
+    // Day 5 (due date, no payment): still full income - statement doesn't hold back cash
+    expect(computeRunningBalanceForDay([], [income], 2026, 2, 5, [cardBill])).toBe(20000)
+    // Day 5 (due date, with payment): income minus actual payment
     expect(computeRunningBalanceForDay([], [income, minimum], 2026, 2, 5, [cardBill])).toBe(19500)
   })
 })

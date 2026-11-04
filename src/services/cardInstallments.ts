@@ -125,22 +125,42 @@ export function computeMonthlyInstallment(principal: number, termMonths: number,
 }
 
 /**
- * Amortizations bill on the statement date of each cycle, starting with the first
- * statement date after the booking date. The last row absorbs principal rounding.
+ * Amortizations bill on the statement date of each cycle.
+ *
+ * For Credit-to-Cash (cash installments):
+ * - The finance charge for the partial period from booking date to the current
+ *   statement date appears on the CURRENT billing statement (as a separate charge)
+ * - The first principal payment starts on the NEXT billing statement
+ *
+ * For Purchase installments (0% at partner merchants):
+ * - The first installment (principal only, no finance charge) bills on the first
+ *   statement date after the booking date
  */
 export function computeInstallmentSchedule(
-  plan: Pick<CardInstallment, 'principal' | 'termMonths' | 'monthlyAddOnRate' | 'bookedOn'>,
+  plan: Pick<CardInstallment, 'principal' | 'termMonths' | 'monthlyAddOnRate' | 'bookedOn' | 'kind'>,
   card: Pick<CreditCard, 'statementDay'>,
 ): InstallmentScheduleRow[] {
   const booked = parseLocalDate(plan.bookedOn)
-  let firstYear = booked.getFullYear()
-  let firstMonth = booked.getMonth()
-  if (booked.getDate() >= card.statementDay) {
-    firstMonth += 1
+  const isCreditToCash = (plan.kind ?? 'credit-to-cash') === 'credit-to-cash'
+
+  // Determine the current statement date (the one that includes the booking date)
+  // Statement cuts on statementDay, so booking ON that day is still in the current period
+  let currentYear = booked.getFullYear()
+  let currentMonth = booked.getMonth()
+  if (booked.getDate() > card.statementDay) {
+    currentMonth += 1
   }
-  const firstDate = new Date(firstYear, firstMonth, 1)
-  firstYear = firstDate.getFullYear()
-  firstMonth = firstDate.getMonth()
+
+  // For Credit-to-Cash, the first principal payment is on the NEXT statement
+  // For Purchase installments, the first principal payment is on the current statement
+  let firstPrincipalYear = currentYear
+  let firstPrincipalMonth = currentMonth
+  if (isCreditToCash) {
+    firstPrincipalMonth += 1
+  }
+  const firstPrincipalDate = new Date(firstPrincipalYear, firstPrincipalMonth, 1)
+  firstPrincipalYear = firstPrincipalDate.getFullYear()
+  firstPrincipalMonth = firstPrincipalDate.getMonth()
 
   const principalPortion = roundMoney(plan.principal / plan.termMonths)
   const interestPortion = roundMoney(plan.principal * (plan.monthlyAddOnRate / 100))
@@ -151,9 +171,10 @@ export function computeInstallmentSchedule(
     const isLast = index === plan.termMonths - 1
     const principalPart = isLast ? roundMoney(plan.principal - principalBilled) : principalPortion
     principalBilled = roundMoney(principalBilled + principalPart)
+    const billingDate = new Date(firstPrincipalYear, firstPrincipalMonth + index, card.statementDay, 12, 0, 0, 0)
     rows.push({
       number: index + 1,
-      billingDate: new Date(firstYear, firstMonth + index, card.statementDay, 12, 0, 0, 0),
+      billingDate,
       principalPortion: principalPart,
       interestPortion,
       amount: roundMoney(principalPart + interestPortion),
@@ -161,6 +182,35 @@ export function computeInstallmentSchedule(
   }
 
   return rows
+}
+
+/**
+ * For Credit-to-Cash, compute the service fee (processing fee) that appears
+ * on the current billing statement. The first principal payment starts on the
+ * next billing statement.
+ */
+export function computeCreditToCashServiceFee(
+  plan: Pick<CardInstallment, 'processingFee' | 'bookedOn' | 'kind'>,
+  card: Pick<CreditCard, 'statementDay'>,
+): { amount: number; billingDate: Date } | null {
+  if ((plan.kind ?? 'credit-to-cash') !== 'credit-to-cash') return null
+  if (!plan.processingFee || plan.processingFee <= 0) return null
+
+  const booked = parseLocalDate(plan.bookedOn)
+
+  // Current statement date (includes the booking date)
+  // Statement cuts on statementDay, so booking ON that day is still in the current period
+  let currentYear = booked.getFullYear()
+  let currentMonth = booked.getMonth()
+  if (booked.getDate() > card.statementDay) {
+    currentMonth += 1
+  }
+  const currentStatementDate = new Date(currentYear, currentMonth, card.statementDay, 12, 0, 0, 0)
+
+  return {
+    amount: roundMoney(plan.processingFee),
+    billingDate: currentStatementDate,
+  }
 }
 
 /** Shared-limit members bill on the pool primary's statement cycle. */
@@ -177,14 +227,32 @@ export function buildInstallmentCharges(plans: CardInstallment[], cards: CreditC
     const billingCard = billingCardFor(plan.cardId, cards)
     if (!card || !billingCard) continue
     const label = installmentLabel(plan)
-    const serviceFee = roundMoney(Math.max(0, plan.processingFee ?? 0))
+
+    // For Credit-to-Cash, add the service fee on the current statement
+    // The first principal payment starts on the next statement
+    const serviceFee = computeCreditToCashServiceFee(plan, billingCard)
+    if (serviceFee) {
+      charges.push({
+        id: `installment:${plan.id}:service-fee`,
+        userId: plan.userId,
+        type: 'bill',
+        amount: serviceFee.amount,
+        category: 'Fee',
+        description: `${label} service fee`,
+        occurredAt: serviceFee.billingDate.toISOString(),
+        createdAt: plan.createdAt,
+        creditCardId: plan.cardId,
+        installmentPlanId: plan.id,
+        // No installmentNumber - this is a service fee, not a principal payment
+      })
+    }
+
     for (const row of computeInstallmentSchedule(plan, billingCard)) {
-      const includesFee = row.number === 1 && serviceFee > 0
       charges.push({
         id: `installment:${plan.id}:${row.number}`,
         userId: plan.userId,
         type: 'bill',
-        amount: includesFee ? roundMoney(row.amount + serviceFee) : row.amount,
+        amount: row.amount,
         category: 'Installment',
         description: `${label} installment ${row.number}/${plan.termMonths}`,
         occurredAt: row.billingDate.toISOString(),

@@ -276,7 +276,7 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
     : 'due-soon'
 
   const monthBalance = useMemo(() => {
-    const base = computeRunningBalanceForMonth(bills, allTransactions, year, month, ccPaymentBills)
+    const base = computeRunningBalanceForMonth(bills, allTransactions, year, month)
 
     if (!isCurrentMonth) {
       return base
@@ -290,7 +290,6 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
         year,
         month,
         today.getDate(),
-        ccPaymentBills,
       ),
       monthNet: computeMonthNetThroughDay(
         bills,
@@ -298,14 +297,13 @@ function LedgerApp({ user, theme, onToggleTheme, onLogOut }: Readonly<LedgerAppP
         year,
         month,
         today.getDate(),
-        ccPaymentBills,
       ),
     }
   }, [bills, allTransactions, ccPaymentBills, year, month, isCurrentMonth, today])
 
   const outlookRows = useMemo(
-    () => buildBalanceOutlook(bills, allTransactions, year, month, 11, ccPaymentBills),
-    [bills, allTransactions, ccPaymentBills, year, month],
+    () => buildBalanceOutlook(bills, allTransactions, year, month, 11),
+    [bills, allTransactions, year, month],
   )
 
   const spendingStats = useMemo(

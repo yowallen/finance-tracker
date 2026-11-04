@@ -234,18 +234,25 @@ describe('minimum payment cash obligation', () => {
     }
   }
 
-  it('holds an unpaid statement as cash until it is paid', () => {
+  it('creditCardCashStillDue still calculates cash obligation for reminders', () => {
     expect(creditCardCashStillDue(statement, [])).toBe(10000)
 
-    const outlook = computeMonthBalance([], [income(20000)], 2026, 9, 0, [statement])
-    expect(outlook.unpaidScheduledBills).toBe(10000)
-    expect(outlook.monthNet).toBe(10000)
-  })
-
-  it('drops the leftover statement from cash once the minimum is paid', () => {
     const minimum = payment(500, new Date(2026, 9, 2, 12))
     expect(creditCardCashStillDue(statement, [minimum])).toBe(0)
 
+    const short = payment(200, new Date(2026, 9, 2, 12))
+    expect(creditCardCashStillDue(statement, [short])).toBe(300)
+  })
+
+  it('unpaid statement does not reduce running balance - only actual payments do', () => {
+    // Unpaid statement: unpaidScheduledBills should be 0 (no cash held back)
+    const outlook = computeMonthBalance([], [income(20000)], 2026, 9, 0, [statement])
+    expect(outlook.unpaidScheduledBills).toBe(0)
+    expect(outlook.monthNet).toBe(20000)
+  })
+
+  it('payment transaction reduces running balance', () => {
+    const minimum = payment(500, new Date(2026, 9, 2, 12))
     const outlook = computeMonthBalance([], [income(20000), minimum], 2026, 9, 0, [statement])
     expect(outlook.unpaidScheduledBills).toBe(0)
     expect(outlook.monthNet).toBe(19500)
@@ -256,11 +263,11 @@ describe('minimum payment cash obligation', () => {
     expect(reminder.cashStillDue).toBe(0)
   })
 
-  it('only holds the rest of the minimum when the payment is short', () => {
+  it('short payment only reduces running balance by amount paid', () => {
     const short = payment(200, new Date(2026, 9, 2, 12))
     const outlook = computeMonthBalance([], [income(20000), short], 2026, 9, 0, [statement])
-    expect(outlook.unpaidScheduledBills).toBe(300)
-    expect(outlook.monthNet).toBe(19500)
+    expect(outlook.unpaidScheduledBills).toBe(0)
+    expect(outlook.monthNet).toBe(19800)
   })
 })
 
@@ -353,6 +360,7 @@ describe('calendar credit limit', () => {
 
   it('does not deduct a billed installment again after the principal was reserved', () => {
     const wide: CreditCard = { ...card, limit: 100000, statementDay: 16 }
+    // Book on Sep 10, statement day 16 -> current statement Sep 16, first principal on Oct 16
     const plan: CardInstallment = {
       id: 'c2c',
       userId: 'user-1',
@@ -363,15 +371,21 @@ describe('calendar credit limit', () => {
       monthlyAddOnRate: 1,
       termMonths: 6,
       processingFee: 500,
-      bookedOn: '2026-10-10',
-      createdAt: '2026-10-10T00:00:00.000Z',
+      bookedOn: '2026-09-10',
+      createdAt: '2026-09-10T00:00:00.000Z',
     }
     const charges = buildInstallmentCharges([plan], [wide])
-    const before = creditLimitsAsOfDay([wide], charges, [plan], 2026, 9, 15)
-    const onBill = creditLimitsAsOfDay([wide], charges, [plan], 2026, 9, 16)
+    // Before Sep 16 (statement date): no charges posted yet
+    const before = creditLimitsAsOfDay([wide], charges, [plan], 2026, 8, 15)
+    // On Sep 16 (statement date): service fee posted
+    const onBill = creditLimitsAsOfDay([wide], charges, [plan], 2026, 8, 16)
 
+    // Available = limit - held principal - service fee
+    // Held = 26000 (full principal, none billed yet)
+    // Service fee = 500
+    // Available = 100000 - 26000 - 500 = 73500
     expect(before.limits[0].available).toBe(74000)
-    expect(onBill.limits[0].available).toBe(74000)
+    expect(onBill.limits[0].available).toBe(73500)
   })
 
   it('tells whether a bill still fits after other card usage', () => {

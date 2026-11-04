@@ -6,6 +6,7 @@ import {
   bpiCreditToCashRate,
   bpiCreditToCashServiceFee,
   buildInstallmentCharges,
+  computeCreditToCashServiceFee,
   computeInstallmentSchedule,
   computeMonthlyInstallment,
   splitInstallmentPurchase,
@@ -59,48 +60,88 @@ describe('Credit-to-Cash schedule', () => {
     expect(rows.reduce((sum, row) => sum + row.interestPortion, 0)).toBeCloseTo(6000, 2)
   })
 
-  it('bills on the next statement date when booked before the statement day', () => {
+  it('first principal payment is on the NEXT statement date when booked before the statement day', () => {
+    // Booked Oct 10, statement day 16 -> current statement Oct 16, first principal on Nov 16
     const rows = computeInstallmentSchedule(plan({ bookedOn: '2026-10-10' }), card)
-    expect(ymd(rows[0].billingDate)).toBe('2026-10-16')
+    expect(ymd(rows[0].billingDate)).toBe('2026-11-16')
   })
 
-  it('waits for the following statement when booked on or after the statement day', () => {
+  it('first principal payment is on the following statement when booked on or after the statement day', () => {
+    // Booked Oct 16 (statement day), current statement Oct 16, first principal on Nov 16
     expect(ymd(computeInstallmentSchedule(plan({ bookedOn: '2026-10-16' }), card)[0].billingDate)).toBe('2026-11-16')
-    expect(ymd(computeInstallmentSchedule(plan({ bookedOn: '2026-10-20' }), card)[0].billingDate)).toBe('2026-11-16')
+    // Booked Oct 20, current statement Nov 16, first principal on Dec 16
+    expect(ymd(computeInstallmentSchedule(plan({ bookedOn: '2026-10-20' }), card)[0].billingDate)).toBe('2026-12-16')
   })
 
   it('rolls over into the next year', () => {
+    // Booked Dec 20, statement day 16 -> current statement Jan 16, first principal on Feb 16
     const rows = computeInstallmentSchedule(plan({ bookedOn: '2026-12-20', termMonths: 6 }), card)
-    expect(ymd(rows[0].billingDate)).toBe('2027-1-16')
-    expect(ymd(rows[5].billingDate)).toBe('2027-6-16')
+    expect(ymd(rows[0].billingDate)).toBe('2027-2-16')
+    expect(ymd(rows[5].billingDate)).toBe('2027-7-16')
   })
 
-  it('builds one card charge per amortization that never earns rewards', () => {
-    const charges = buildInstallmentCharges([plan()], [card])
+  it('computes service fee on current statement for Credit-to-Cash', () => {
+    // Booked Oct 10, statement day 16 -> current statement Oct 16
+    // Service fee is the processingFee (500 by default in BPI preset)
+    const serviceFee = computeCreditToCashServiceFee(plan({ bookedOn: '2026-10-10', processingFee: 500 }), card)
+    expect(serviceFee).not.toBeNull()
+    expect(serviceFee!.amount).toBe(500)
+    expect(ymd(serviceFee!.billingDate)).toBe('2026-10-16')
+  })
 
-    expect(charges).toHaveLength(12)
-    expect(charges[0]).toMatchObject({
+  it('no service fee for purchase installments', () => {
+    const serviceFee = computeCreditToCashServiceFee(
+      plan({ kind: 'purchase', processingFee: 500, bookedOn: '2026-10-10' }),
+      card
+    )
+    expect(serviceFee).toBeNull()
+  })
+
+  it('no service fee when processingFee is not set', () => {
+    const serviceFee = computeCreditToCashServiceFee(plan({ bookedOn: '2026-10-10', processingFee: undefined }), card)
+    expect(serviceFee).toBeNull()
+  })
+
+  it('builds one card charge per amortization plus service fee on current statement', () => {
+    // 12 installments + 1 service fee = 13 charges
+    const charges = buildInstallmentCharges([plan({ processingFee: 500 })], [card])
+
+    expect(charges).toHaveLength(13)
+    // First charge should be the service fee on current statement
+    expect(charges[0].category).toBe('Fee')
+    expect(charges[0].description).toContain('service fee')
+    expect(charges[0].installmentNumber).toBeUndefined()
+    expect(charges[0].amount).toBe(500)
+    // Second charge should be installment 1 (no service fee included)
+    expect(charges[1]).toMatchObject({
       creditCardId: card.id,
       installmentPlanId: 'plan-1',
       installmentNumber: 1,
       installmentTerm: 12,
       type: 'bill',
     })
-  })
-
-  it('adds the service fee to the first installment only', () => {
-    const charges = buildInstallmentCharges([plan({ processingFee: 500 })], [card])
-
-    expect(charges[0].amount).toBeCloseTo(5166.67, 2)
     expect(charges[1].amount).toBeCloseTo(4666.67, 2)
   })
 
+  it('service fee is separate from installments, not added to first installment', () => {
+    const charges = buildInstallmentCharges([plan({ processingFee: 500 })], [card])
+
+    // First charge is service fee (500)
+    expect(charges[0].amount).toBe(500)
+    // Second charge is installment 1 (no service fee added)
+    expect(charges[1].amount).toBeCloseTo(4666.67, 2)
+    // Third charge is installment 2
+    expect(charges[2].amount).toBeCloseTo(4666.67, 2)
+  })
+
   it('summarizes billed and unbilled principal as of a date', () => {
+    // Booked Oct 10, first principal on Nov 16, second on Dec 16
+    // As of Nov 30, only 1 principal payment billed (Nov 16)
     const [summary] = summarizeCardInstallments([card.id], [plan()], [card], new Date(2026, 10, 30, 23, 59, 59))
 
-    expect(summary.billedCount).toBe(2)
-    expect(summary.remainingCount).toBe(10)
-    expect(summary.unbilledPrincipal).toBeCloseTo(41666.66, 2)
+    expect(summary.billedCount).toBe(1)
+    expect(summary.remainingCount).toBe(11)
+    expect(summary.unbilledPrincipal).toBeCloseTo(45833.33, 2)
     expect(ymd(summary.nextBillingDate!)).toBe('2026-12-16')
   })
 })
