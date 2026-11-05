@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarDays, CreditCard as CreditCardIcon } from 'lucide-react'
+import { CalendarDays, CreditCard as CreditCardIcon, TrendingUp, Sparkles } from 'lucide-react'
 import { formatMoney, formatDate, monthLabel } from '../lib/format'
 import { MoneyInput } from './MoneyInput'
 import {
@@ -502,37 +502,55 @@ export function FinanceCalendar({
                 </ul>
               )}
               {cardLoans.length > 0 && (showMinProjection || showFullProjection) && (
-                <div className="calendar-credit-incoming">
-                  <span className="stat-label">Incoming credit</span>
-                  <ul className="calendar-credit-limits">
+                <div className="credit-incoming-card">
+                  <div className="credit-incoming-header">
+                    <div className="credit-incoming-title-row">
+                      <TrendingUp className="credit-incoming-icon" aria-hidden="true" />
+                      <span className="credit-incoming-eyebrow">Incoming Credit & Payment Simulator</span>
+                    </div>
+                    {cardLoans.length > 0 && (
+                      <span className="credit-incoming-cards-tag">
+                        {cardLoans.map((loan) => loan.cardName).join(' · ')}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="credit-incoming-options">
                     {showMinProjection && minProjection && (
-                      <li className="calendar-credit-min-row">
-                        <label className="calendar-credit-min">
-                          <span className="calendar-credit-min-label">Minimum +</span>
-                          {cardLoans.length > 1 ? (
-                            <span className="calendar-credit-min-name">
-                              {cardLoans.map((loan) => loan.cardName).join(' · ')}
-                            </span>
-                          ) : null}
-                          {cardLoans.filter((loan) => loan.minimumRemaining > 0.001).map((loan) => (
-                            <MoneyInput
-                              key={loan.id}
-                              value={minDrafts[loan.id] ?? ''}
-                              onChange={(value) => setMinDrafts((current) => ({ ...current, [loan.id]: value }))}
-                              aria-label={`Minimum payment for ${loan.cardName}`}
-                            />
-                          ))}
-                        </label>
-                        <strong>{formatMoney(minProjection.projected)}</strong>
-                      </li>
+                      <div className="credit-incoming-option-box min">
+                        <div className="credit-incoming-option-top">
+                          <span className="credit-incoming-badge min">Minimum</span>
+                          <div className="credit-incoming-inputs">
+                            {cardLoans.filter((loan) => loan.minimumRemaining > 0.001).map((loan) => (
+                              <MoneyInput
+                                key={loan.id}
+                                value={minDrafts[loan.id] ?? ''}
+                                onChange={(value) => setMinDrafts((current) => ({ ...current, [loan.id]: value }))}
+                                aria-label={`Minimum payment for ${loan.cardName}`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <div className="credit-incoming-option-bottom">
+                          <span className="credit-incoming-boost">+{formatMoney(minProjection.incoming)} boost</span>
+                          <strong className="credit-incoming-amount">{formatMoney(minProjection.projected)}</strong>
+                        </div>
+                      </div>
                     )}
+
                     {showFullProjection && fullProjection && (
-                      <li>
-                        <span>Full +{formatMoney(fullProjection.incoming)}</span>
-                        <strong>{formatMoney(fullProjection.projected)}</strong>
-                      </li>
+                      <div className="credit-incoming-option-box full">
+                        <div className="credit-incoming-option-top">
+                          <span className="credit-incoming-badge full">Full payment</span>
+                          <Sparkles className="credit-incoming-sparkle" aria-hidden="true" />
+                        </div>
+                        <div className="credit-incoming-option-bottom">
+                          <span className="credit-incoming-boost">+{formatMoney(fullProjection.incoming)} boost</span>
+                          <strong className="credit-incoming-amount">{formatMoney(fullProjection.projected)}</strong>
+                        </div>
+                      </div>
                     )}
-                  </ul>
+                  </div>
                 </div>
               )}
             </div>

@@ -1,91 +1,87 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Basic helpers
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isOwner() {
-      return isSignedIn() && resource.data.userId == request.auth.uid;
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
     }
 
-    function keepsOwner() {
-      return isOwner() && request.resource.data.userId == request.auth.uid;
-    }
-
-    function isCreatingOwn() {
+    // Validates that the userId field matches the authenticated user
+    function belongsToUser() {
       return isSignedIn() && request.resource.data.userId == request.auth.uid;
     }
 
-    function canRead() {
+    // Validates that an existing document belongs to the user
+    function resourceBelongsToUser() {
       return isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
+    // Common data validation
+    function isValidAmount(amount) {
+      return amount is number && amount > 0 && amount < 10000000;
+    }
+
     match /transactions/{transactionId} {
-      allow read: if canRead();
-      allow create: if isCreatingOwn();
-      allow update: if keepsOwner();
-      allow delete: if isOwner();
+      allow read: if resourceBelongsToUser();
+      allow create: if belongsToUser()
+        && isValidAmount(request.resource.data.amount)
+        && request.resource.data.type in ['income', 'expense', 'bill', 'savings'];
+      allow update: if resourceBelongsToUser()
+        && belongsToUser()
+        && isValidAmount(request.resource.data.amount);
+      allow delete: if resourceBelongsToUser();
     }
 
     match /recurringBills/{billId} {
-      allow read: if canRead();
-      allow create: if isCreatingOwn();
-      allow update: if keepsOwner();
-      allow delete: if isOwner();
+      allow read: if resourceBelongsToUser();
+      allow create: if belongsToUser() && isValidAmount(request.resource.data.amount);
+      allow update: if resourceBelongsToUser() && belongsToUser() && isValidAmount(request.resource.data.amount);
+      allow delete: if resourceBelongsToUser();
     }
 
     match /savingsGoals/{goalId} {
-      allow read: if canRead();
-      allow create: if isCreatingOwn();
-      allow update: if keepsOwner();
-      allow delete: if isOwner();
+      allow read: if resourceBelongsToUser();
+      allow create: if belongsToUser() && isValidAmount(request.resource.data.target);
+      allow update: if resourceBelongsToUser() && belongsToUser() && isValidAmount(request.resource.data.target);
+      allow delete: if resourceBelongsToUser();
     }
 
     match /creditCards/{cardId} {
-      allow read: if canRead();
-      allow create: if isCreatingOwn();
-      allow update: if keepsOwner();
-      allow delete: if isOwner();
+      allow read: if resourceBelongsToUser();
+      allow create: if belongsToUser() && isValidAmount(request.resource.data.limit);
+      allow update: if resourceBelongsToUser() && belongsToUser() && isValidAmount(request.resource.data.limit);
+      allow delete: if resourceBelongsToUser();
     }
 
     match /cardInstallments/{planId} {
-      allow read: if canRead();
-      allow create: if isCreatingOwn();
-      allow update: if keepsOwner();
-      allow delete: if isOwner();
+      allow read: if resourceBelongsToUser();
+      allow create: if belongsToUser() && isValidAmount(request.resource.data.principal);
+      allow update: if resourceBelongsToUser() && belongsToUser() && isValidAmount(request.resource.data.principal);
+      allow delete: if resourceBelongsToUser();
     }
 
     match /savingsPools/{poolId} {
-      allow read: if isSignedIn() && request.auth.uid == poolId;
-      allow create: if isSignedIn()
-        && request.auth.uid == poolId
-        && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn()
-        && request.auth.uid == poolId
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn()
-        && request.auth.uid == poolId
-        && resource.data.userId == request.auth.uid;
+      allow read: if isOwner(poolId);
+      allow create: if isOwner(poolId) && belongsToUser();
+      allow update: if isOwner(poolId) && resourceBelongsToUser() && belongsToUser();
+      allow delete: if isOwner(poolId) && resourceBelongsToUser();
     }
 
     match /paydayBudgets/{userId} {
-      allow read: if isSignedIn() && request.auth.uid == userId;
-      allow create: if isSignedIn()
-        && request.auth.uid == userId
-        && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn()
-        && request.auth.uid == userId
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.userId == request.auth.uid;
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && belongsToUser();
+      allow update: if isOwner(userId) && resourceBelongsToUser() && belongsToUser();
     }
 
     match /paluwagans/{paluwaganId} {
-      allow read: if canRead();
-      allow create: if isCreatingOwn();
-      allow update: if keepsOwner();
-      allow delete: if isOwner();
+      allow read: if resourceBelongsToUser();
+      allow create: if belongsToUser() && isValidAmount(request.resource.data.amountPerContribution);
+      allow update: if resourceBelongsToUser() && belongsToUser();
+      allow delete: if resourceBelongsToUser();
     }
   }
 }

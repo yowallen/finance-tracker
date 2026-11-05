@@ -2836,6 +2836,168 @@ html[data-theme='light'] .calendar-detail-item {
   font-variant-numeric: tabular-nums;
 }
 
+.credit-incoming-card {
+  margin-top: 0.85rem;
+  padding: 0.95rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  box-shadow: var(--elevation-1);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.credit-incoming-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.credit-incoming-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.credit-incoming-icon {
+  width: 1rem;
+  height: 1rem;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.credit-incoming-eyebrow {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.credit-incoming-cards-tag {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--md-sys-color-surface-container-high);
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-pill);
+}
+
+.credit-incoming-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+@media (max-width: 480px) {
+  .credit-incoming-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+.credit-incoming-option-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.credit-incoming-option-box.min {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+
+.credit-incoming-option-box.full {
+  border-color: color-mix(in srgb, var(--income) 45%, var(--line));
+  background: color-mix(in srgb, var(--income-container) 25%, var(--surface));
+}
+
+.credit-incoming-option-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.credit-incoming-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius-pill);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--ink-soft);
+}
+
+.credit-incoming-badge.min {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.credit-incoming-badge.full {
+  background: var(--income-container);
+  color: var(--income);
+}
+
+.credit-incoming-sparkle {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: var(--income);
+  flex-shrink: 0;
+}
+
+.credit-incoming-inputs {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.credit-incoming-inputs .money-field {
+  width: 5.5rem;
+  min-height: 2rem;
+}
+
+.credit-incoming-inputs .money-field-sign {
+  padding-left: 0.4rem;
+  font-size: 0.78rem;
+}
+
+.credit-incoming-inputs .money-field input {
+  padding: 0 0.4rem 0 0.2rem;
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+.credit-incoming-option-bottom {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--line);
+}
+
+.credit-incoming-boost {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--income);
+}
+
+.credit-incoming-amount {
+  font-size: 0.98rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
 .calendar-credit-incoming {
   display: flex;
   flex-direction: column;
