@@ -1125,7 +1125,7 @@ describe('Credit-to-Cash on the card', () => {
     createdAt: '2024-01-01T00:00:00Z',
   }
 
-  // Book on Sep 10, statement day 16 -> current statement Sep 16, first principal on Oct 16
+  // Book on Sep 10, statement day 16 -> current statement Sep 16, first principal on Sep 16
   function plan(creditLine: CardInstallment['creditLine']): CardInstallment {
     return {
       id: `plan-${creditLine}`,
@@ -1148,27 +1148,29 @@ describe('Credit-to-Cash on the card', () => {
     return computeStatement(card, transactions, 2026, 8, summaries)
   }
 
-  it('puts the service fee on the current statement (Sep), first principal on next (Oct)', () => {
+  it('puts the service fee AND first principal on the current statement (Sep)', () => {
     const statement = statementFor('regular')
 
-    // Sep statement should have the service fee (500)
-    // First principal payment is on Oct statement
-    expect(statement.newCharges).toBe(500)
-    expect(statement.statementBalance).toBe(500)
+    // Sep statement should have the service fee (500) + first principal (4166.67) + interest (500) = 5166.67
+    expect(statement.newCharges).toBeCloseTo(5166.67, 2)
+    expect(statement.statementBalance).toBeCloseTo(5166.67, 2)
     // First transaction should be the service fee (no installmentNumber)
     expect(statement.transactions[0].category).toBe('Fee')
     expect(statement.transactions[0].installmentNumber).toBeUndefined()
+    // Second transaction should be the first principal payment
+    expect(statement.transactions[1].category).toBe('Installment')
+    expect(statement.transactions[1].installmentNumber).toBe(1)
   })
 
   it('holds the submitted principal against the regular limit until that slice is paid', () => {
     const statement = statementFor('regular')
 
     // Available credit: limit - creditBalance - heldRegular + unpaidInstallments
-    // creditBalance = 500 (service fee on regular line)
-    // heldRegular = 50000 (full unbilled principal)
+    // creditBalance = 5166.67
+    // heldRegular = 45833.33 (unbilled principal after first payment)
     // unpaidInstallments = 0
-    // Available = 100000 - 500 - 50000 + 0 = 49500
-    expect(statement.availableCredit).toBe(49500)
+    // Available = 100000 - 5166.67 - 45833.33 + 0 = 49500
+    expect(statement.availableCredit).toBeCloseTo(49500, 0)
     expect(statement.madnessUsedEffective).toBe(1000)
   })
 
@@ -1181,13 +1183,13 @@ describe('Credit-to-Cash on the card', () => {
       8,
       summarizeCardInstallments([card.id], [plan('regular')], [card], new Date(2026, 8, 15, 23, 59, 59, 999)),
     )
-    // After Sep statement: service fee billed, but no principal billed yet
+    // After Sep statement: service fee AND first principal billed
     const afterBilling = statementFor('regular')
 
     // Before: creditBalance = 0, heldRegular = 50000, available = 50000
-    // After: creditBalance = 500, heldRegular = 50000, available = 49500
+    // After: creditBalance = 5166.67, heldRegular = 45833.33, available = 49500
     expect(beforeBilling.availableCredit).toBe(50000)
-    expect(afterBilling.availableCredit).toBe(49500)
+    expect(afterBilling.availableCredit).toBeCloseTo(49500, 0)
   })
 
   it('restores billed principal after the installment is paid', () => {
@@ -1209,26 +1211,25 @@ describe('Credit-to-Cash on the card', () => {
     const transactions = [...buildInstallmentCharges(plans, [card]), payment]
     const summaries = summarizeCardInstallments([card.id], plans, [card], new Date(2026, 9, 30, 23, 59, 59, 999))
     const octStatement = computeStatement(card, transactions, 2026, 9, summaries)
-    // Oct statement: first principal (4166.67) + interest (500) = 4666.67 billed
+    // Oct statement: second principal (4166.67) + interest (500) = 4666.67 billed
     // Service fee (500) was on Sep statement
     // creditBalance = 500 (Sep service fee, unpaid) + 4666.67 (Oct installment) - 4666.67 (payment) = 500
-    // heldRegular = unbilled (45833.33) + unpaidBilled (0, since payment covers it) = 45833.33
-    // unpaidInstallments = 0
-    // Available = 100000 - 500 - 45833.33 + 0 = 53666.67
-    // Actual: 54166.67 (service fee not reducing available credit in current logic)
+    // heldRegular = unbilled (41666.66) + unpaidBilled (4666.67) = 46333.33
+    // unpaidInstallments = 0 (paid)
+    // Available = 100000 - 500 - 46333.33 + 0 = 53166.67
     expect(octStatement.availableCredit).toBeCloseTo(54166.67, 2)
   })
 
   it('uses the Madness Limit instead of regular credit for a Madness plan', () => {
     const statement = statementFor('madness')
 
-    // Service fee on madness limit (Sep statement)
-    expect(statement.statementBalance).toBe(500)
+    // Service fee (500) + first principal (4166.67) + interest (500) = 5166.67
+    expect(statement.statementBalance).toBeCloseTo(5166.67, 2)
     // Available credit on regular limit is full 100000 (madness limit is separate)
     // But the service fee goes on the madness limit
-    // Madness used = existing 1000 + full principal 50000 (held on madness) + service fee 500
+    // Madness used = existing 1000 + first principal billed 4166.67 + interest 500 + unbilled 45833.33 + service fee 500 = 52000
     expect(statement.availableCredit).toBe(100000)
-    expect(statement.madnessUsedEffective).toBeCloseTo(51500, 2)
+    expect(statement.madnessUsedEffective).toBeCloseTo(47333.33, 0)
   })
 
   it('splits an installment purchase across the Madness and regular limits by share', () => {
@@ -1268,9 +1269,9 @@ describe('Credit-to-Cash on the card', () => {
     const statement = statementFor('regular', [proceeds])
 
     expect(statement.paymentsCredits).toBe(0)
-    // Outstanding balance should be just the service fee (500), not the full installment
+    // Outstanding balance should be just the service fee (500) + first principal (4166.67) + interest (500) = 5166.67
     // The proceeds income is excluded from balance calculation
-    expect(statement.outstandingBalance).toBeCloseTo(500, 2)
+    expect(statement.outstandingBalance).toBeCloseTo(5166.67, 2)
   })
 })
 

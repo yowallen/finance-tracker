@@ -128,9 +128,9 @@ export function computeMonthlyInstallment(principal: number, termMonths: number,
  * Amortizations bill on the statement date of each cycle.
  *
  * For Credit-to-Cash (cash installments):
- * - The finance charge for the partial period from booking date to the current
- *   statement date appears on the CURRENT billing statement (as a separate charge)
- * - The first principal payment starts on the NEXT billing statement
+ * - The service fee (processing fee) appears on the current billing statement
+ * - The first principal payment ALSO starts on the current billing statement
+ *   (the month where the plan was accepted/availed)
  *
  * For Purchase installments (0% at partner merchants):
  * - The first installment (principal only, no finance charge) bills on the first
@@ -141,7 +141,6 @@ export function computeInstallmentSchedule(
   card: Pick<CreditCard, 'statementDay'>,
 ): InstallmentScheduleRow[] {
   const booked = parseLocalDate(plan.bookedOn)
-  const isCreditToCash = (plan.kind ?? 'credit-to-cash') === 'credit-to-cash'
 
   // Determine the current statement date (the one that includes the booking date)
   // Statement cuts on statementDay, so booking ON that day is still in the current period
@@ -151,13 +150,10 @@ export function computeInstallmentSchedule(
     currentMonth += 1
   }
 
-  // For Credit-to-Cash, the first principal payment is on the NEXT statement
-  // For Purchase installments, the first principal payment is on the current statement
+  // For both Credit-to-Cash and Purchase installments, the first principal payment
+  // is on the current statement (the month where the plan was accepted/availed)
   let firstPrincipalYear = currentYear
   let firstPrincipalMonth = currentMonth
-  if (isCreditToCash) {
-    firstPrincipalMonth += 1
-  }
   const firstPrincipalDate = new Date(firstPrincipalYear, firstPrincipalMonth, 1)
   firstPrincipalYear = firstPrincipalDate.getFullYear()
   firstPrincipalMonth = firstPrincipalDate.getMonth()
@@ -186,8 +182,8 @@ export function computeInstallmentSchedule(
 
 /**
  * For Credit-to-Cash, compute the service fee (processing fee) that appears
- * on the current billing statement. The first principal payment starts on the
- * next billing statement.
+ * on the current billing statement. The first principal payment ALSO starts on
+ * the current billing statement (the month where the plan was accepted/availed).
  */
 export function computeCreditToCashServiceFee(
   plan: Pick<CardInstallment, 'processingFee' | 'bookedOn' | 'kind'>,
@@ -229,7 +225,7 @@ export function buildInstallmentCharges(plans: CardInstallment[], cards: CreditC
     const label = installmentLabel(plan)
 
     // For Credit-to-Cash, add the service fee on the current statement
-    // The first principal payment starts on the next statement
+    // The first principal payment ALSO starts on the current statement
     const serviceFee = computeCreditToCashServiceFee(plan, billingCard)
     if (serviceFee) {
       charges.push({

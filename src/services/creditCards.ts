@@ -235,6 +235,9 @@ export function mapDoc(
     : undefined
   const sharedLimitGroupId = typeof data.sharedLimitGroupId === 'string' ? data.sharedLimitGroupId : undefined
   const sharedLimitPrimary = data.sharedLimitPrimary === true
+  const statementOverrides = data.statementOverrides && typeof data.statementOverrides === 'object'
+    ? (data.statementOverrides as Record<string, { statementBalance?: number; interestCharged?: number; minimumPayment?: number; notes?: string }>)
+    : undefined
 
   if (
     !userId ||
@@ -284,6 +287,7 @@ export function mapDoc(
     ...(issuer ? { issuer } : {}),
     ...(sharedLimitGroupId ? { sharedLimitGroupId } : {}),
     ...(sharedLimitPrimary ? { sharedLimitPrimary: true } : {}),
+    ...(statementOverrides ? { statementOverrides } : {}),
     active: typeof active === 'boolean' ? active : true,
     createdAt: toIso(data.createdAt, timestampCtor),
   }
@@ -474,6 +478,9 @@ export async function createCreditCard(
       payload.cashbackRules = normalizedRules
     }
   }
+  if (input.statementOverrides !== undefined) {
+    payload.statementOverrides = input.statementOverrides
+  }
 
   const ref = id
     ? fs.doc(db, COLLECTION, id)
@@ -620,6 +627,11 @@ export async function updateCreditCard(
     }
   } else {
     payload.cashbackRules = null
+  }
+  if (input.statementOverrides !== undefined) {
+    payload.statementOverrides = input.statementOverrides
+  } else {
+    payload.statementOverrides = null
   }
 
   await fs.updateDoc(fs.doc(db, COLLECTION, id), payload as Record<string, unknown>)
@@ -1195,8 +1207,8 @@ function applyInstallmentLimits(
     relevantPlanIds,
     shareByPlanId,
   )
-  const unpaidInstallments = Math.min(billedRegularInstallments, Math.max(0, installmentOutstandingBalance))
-  const unpaidBilledPrincipal = billedRegularInstallments > 0
+  const unpaidInstallments = Math.max(0, Math.min(billedRegularInstallments, installmentOutstandingBalance))
+  const unpaidBilledPrincipal = billedRegularInstallments > 0.005
     ? billedRegularPrincipal * (unpaidInstallments / billedRegularInstallments)
     : 0
   const heldRegular = unbilledRegular + unpaidBilledPrincipal
@@ -1272,14 +1284,32 @@ export function computeStatement(
     previousDueDate,
   )
   const interestCharged = Math.round(interest * 100) / 100
-  const statementBalance = Math.max(0, previousBalance + newCharges - paymentsCredits + interestCharged)
+  let statementBalance = Math.max(0, previousBalance + newCharges - paymentsCredits + interestCharged)
   const outstandingBalance = computeOutstandingBalance(card, allTransactions, year, month)
   const minimumPaymentOverride = getMinimumPaymentOverride(card)
-  const minimumPayment = minimumPaymentOverride !== undefined
+  let minimumPayment = minimumPaymentOverride !== undefined
     ? Math.min(statementBalance, minimumPaymentOverride)
     : card.apr && card.apr > 0
       ? computeMinimumPaymentWithInterest(statementBalance, card.apr)
       : Math.min(statementBalance, Math.max(statementBalance * 0.03, 100))
+
+  // Apply statement overrides if configured for this YYYY-MM
+  const monthKey1 = `${year}-${month + 1}`
+  const monthKey2 = `${year}-${String(month + 1).padStart(2, '0')}`
+  const override = card.statementOverrides?.[monthKey1] ?? card.statementOverrides?.[monthKey2]
+  let effectiveInterestCharged = interestCharged
+  if (override) {
+    if (typeof override.interestCharged === 'number' && Number.isFinite(override.interestCharged)) {
+      effectiveInterestCharged = override.interestCharged
+    }
+    if (typeof override.statementBalance === 'number' && Number.isFinite(override.statementBalance)) {
+      statementBalance = override.statementBalance
+    }
+    if (typeof override.minimumPayment === 'number' && Number.isFinite(override.minimumPayment)) {
+      minimumPayment = override.minimumPayment
+    }
+  }
+
   const limits = applyInstallmentLimits([card], card, allTransactions, year, month, outstandingBalance, installments)
   const availableCredit = limits.availableCredit
   const isPaid = statementBalance <= 0
@@ -1293,7 +1323,7 @@ export function computeStatement(
     previousBalance,
     newCharges,
     paymentsCredits,
-    interestCharged,
+    interestCharged: effectiveInterestCharged,
     statementBalance,
     outstandingBalance,
     minimumPayment,
@@ -1306,7 +1336,7 @@ export function computeStatement(
     pointsEarned,
     madnessUsedEffective: limits.madnessUsedEffective,
     installments: limits.installments,
-    transactions: withFinanceChargeRow(card.id, statementDate, interestCharged, periodTransactions),
+    transactions: withFinanceChargeRow(card.id, statementDate, effectiveInterestCharged, periodTransactions),
     transactionHistory,
   }
 }
@@ -1406,17 +1436,35 @@ export function computePoolStatement(
     previousDueDate,
   )
   const interestCharged = Math.round(interest * 100) / 100
-  const statementBalance = Math.max(0, previousBalance + newCharges - paymentsCredits + interestCharged)
+  let statementBalance = Math.max(0, previousBalance + newCharges - paymentsCredits + interestCharged)
   const outstandingBalance = pool.cards.reduce(
     (sum, card) => sum + computeOutstandingBalance(card, allTransactions, year, month),
     0,
   )
   const minimumPaymentOverride = getMinimumPaymentOverride(primary)
-  const minimumPayment = minimumPaymentOverride !== undefined
+  let minimumPayment = minimumPaymentOverride !== undefined
     ? Math.min(statementBalance, minimumPaymentOverride)
     : primary.apr && primary.apr > 0
       ? computeMinimumPaymentWithInterest(statementBalance, primary.apr)
       : Math.min(statementBalance, Math.max(statementBalance * 0.03, 100))
+
+  // Apply statement overrides if configured on primary card for this YYYY-MM
+  const monthKey1 = `${year}-${month + 1}`
+  const monthKey2 = `${year}-${String(month + 1).padStart(2, '0')}`
+  const override = primary.statementOverrides?.[monthKey1] ?? primary.statementOverrides?.[monthKey2]
+  let effectiveInterestCharged = interestCharged
+  if (override) {
+    if (typeof override.interestCharged === 'number' && Number.isFinite(override.interestCharged)) {
+      effectiveInterestCharged = override.interestCharged
+    }
+    if (typeof override.statementBalance === 'number' && Number.isFinite(override.statementBalance)) {
+      statementBalance = override.statementBalance
+    }
+    if (typeof override.minimumPayment === 'number' && Number.isFinite(override.minimumPayment)) {
+      minimumPayment = override.minimumPayment
+    }
+  }
+
   const limits = applyInstallmentLimits(pool.cards, primary, allTransactions, year, month, outstandingBalance, installments)
   const availableCredit = limits.availableCredit
   const memberCashback = pool.cards.map((member) => {
@@ -1448,7 +1496,7 @@ export function computePoolStatement(
     pointsEarned: memberCashback.reduce((sum, item) => sum + item.points, 0),
     madnessUsedEffective: limits.madnessUsedEffective,
     installments: limits.installments,
-    transactions: withFinanceChargeRow(primary.id, statementDate, interestCharged, periodTransactions),
+    transactions: withFinanceChargeRow(primary.id, statementDate, effectiveInterestCharged, periodTransactions),
     transactionHistory,
   }
 }

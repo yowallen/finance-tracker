@@ -79,6 +79,13 @@ export interface CreditCard {
   cashbackCategories?: string[]
   /** Tiered perk rules, e.g. [{ rate: 1, categories: ['groceries'] }, { rate: 0.3, categories: ['*'] }]. */
   cashbackRules?: CashbackRule[]
+  /** Statement overrides per month key "YYYY-M" or "YYYY-MM". */
+  statementOverrides?: Record<string, {
+    statementBalance?: number
+    interestCharged?: number
+    minimumPayment?: number
+    notes?: string
+  }>
 }
 
 export interface CreditCardInput {
@@ -116,6 +123,12 @@ export interface CreditCardInput {
   cashbackMinSpend?: number
   cashbackCategories?: string[]
   cashbackRules?: CashbackRule[]
+  statementOverrides?: Record<string, {
+    statementBalance?: number
+    interestCharged?: number
+    minimumPayment?: number
+    notes?: string
+  }>
 }
 
 export interface StatementPeriod {

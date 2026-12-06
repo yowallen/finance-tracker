@@ -60,24 +60,24 @@ describe('Credit-to-Cash schedule', () => {
     expect(rows.reduce((sum, row) => sum + row.interestPortion, 0)).toBeCloseTo(6000, 2)
   })
 
-  it('first principal payment is on the NEXT statement date when booked before the statement day', () => {
-    // Booked Oct 10, statement day 16 -> current statement Oct 16, first principal on Nov 16
+  it('first principal payment is on the current statement date when booked before the statement day', () => {
+    // Booked Oct 10, statement day 16 -> current statement Oct 16, first principal on Oct 16
     const rows = computeInstallmentSchedule(plan({ bookedOn: '2026-10-10' }), card)
-    expect(ymd(rows[0].billingDate)).toBe('2026-11-16')
+    expect(ymd(rows[0].billingDate)).toBe('2026-10-16')
   })
 
-  it('first principal payment is on the following statement when booked on or after the statement day', () => {
-    // Booked Oct 16 (statement day), current statement Oct 16, first principal on Nov 16
-    expect(ymd(computeInstallmentSchedule(plan({ bookedOn: '2026-10-16' }), card)[0].billingDate)).toBe('2026-11-16')
-    // Booked Oct 20, current statement Nov 16, first principal on Dec 16
-    expect(ymd(computeInstallmentSchedule(plan({ bookedOn: '2026-10-20' }), card)[0].billingDate)).toBe('2026-12-16')
+  it('first principal payment is on the current statement or next depending on booking date', () => {
+    // Booked Oct 16 (statement day), current statement Oct 16, first principal on Oct 16
+    expect(ymd(computeInstallmentSchedule(plan({ bookedOn: '2026-10-16' }), card)[0].billingDate)).toBe('2026-10-16')
+    // Booked Oct 20, current statement Nov 16, first principal on Nov 16
+    expect(ymd(computeInstallmentSchedule(plan({ bookedOn: '2026-10-20' }), card)[0].billingDate)).toBe('2026-11-16')
   })
 
   it('rolls over into the next year', () => {
-    // Booked Dec 20, statement day 16 -> current statement Jan 16, first principal on Feb 16
+    // Booked Dec 20, statement day 16 -> current statement Jan 16, first principal on Jan 16
     const rows = computeInstallmentSchedule(plan({ bookedOn: '2026-12-20', termMonths: 6 }), card)
-    expect(ymd(rows[0].billingDate)).toBe('2027-2-16')
-    expect(ymd(rows[5].billingDate)).toBe('2027-7-16')
+    expect(ymd(rows[0].billingDate)).toBe('2027-1-16')
+    expect(ymd(rows[5].billingDate)).toBe('2027-6-16')
   })
 
   it('computes service fee on current statement for Credit-to-Cash', () => {
@@ -135,13 +135,13 @@ describe('Credit-to-Cash schedule', () => {
   })
 
   it('summarizes billed and unbilled principal as of a date', () => {
-    // Booked Oct 10, first principal on Nov 16, second on Dec 16
-    // As of Nov 30, only 1 principal payment billed (Nov 16)
+    // Booked Oct 10, first principal on Oct 16, second on Nov 16
+    // As of Nov 30, 2 principal payments billed (Oct 16, Nov 16)
     const [summary] = summarizeCardInstallments([card.id], [plan()], [card], new Date(2026, 10, 30, 23, 59, 59))
 
-    expect(summary.billedCount).toBe(1)
-    expect(summary.remainingCount).toBe(11)
-    expect(summary.unbilledPrincipal).toBeCloseTo(45833.33, 2)
+    expect(summary.billedCount).toBe(2)
+    expect(summary.remainingCount).toBe(10)
+    expect(summary.unbilledPrincipal).toBeCloseTo(41666.66, 2)
     expect(ymd(summary.nextBillingDate!)).toBe('2026-12-16')
   })
 })
